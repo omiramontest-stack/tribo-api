@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import type { CashbackTransactionRepository } from '../../../domain/cashback/repository/CashbackTransactionRepository.js'
 import type { CashbackTransaction } from '../../../domain/cashback/entities/CashbackTransaction.js'
+import { getSupportActorId } from '../../support/supportActorContext.js'
 
 export class CashbackTransactionPrismaRepository implements CashbackTransactionRepository {
   constructor(private readonly _db: PrismaClient) {}
@@ -14,6 +15,7 @@ export class CashbackTransactionPrismaRepository implements CashbackTransactionR
         cashbackPercent: transaction.cashbackPercent,
         cashbackAmount: transaction.cashbackAmount,
         description: transaction.description,
+        actedByStaffId: getSupportActorId(),
         createdAt: new Date(transaction.createdAt),
       },
     })
