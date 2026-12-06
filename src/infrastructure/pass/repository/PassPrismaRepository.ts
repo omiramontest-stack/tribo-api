@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import type { PrismaClient, Pass as PrismaPass } from '@prisma/client'
-import { ACCENTED_CHARS, PLAIN_CHARS, escapeLike, passSearchTerms } from '../../../domain/pass/passSearch.js'
+import { passSearchTerms } from '../../../domain/pass/passSearch.js'
+import { passSearchCondition } from './passSearchSql.js'
 import type { PassRepository, PassFilters } from '../../../domain/pass/repository/PassRepository.js'
 import type { Pass, PassStatus } from '../../../domain/pass/entities/Pass.js'
 import type { PassData } from '../../../domain/pass/entities/PassData.js'
@@ -55,12 +56,11 @@ export class PassPrismaRepository implements PassRepository {
     pagination: PaginationParams,
     status?: PassStatus,
   ): Promise<PaginatedResult<Pass>> {
-    const haystack = Prisma.sql`translate(lower(concat_ws(' ', "firstName", "lastName", "phone", regexp_replace("phone", '[^0-9]', '', 'g'), coalesce("email", ''))), ${ACCENTED_CHARS}, ${PLAIN_CHARS})`
     const conditions = [
       Prisma.sql`"walletId" = ${walletId}`,
       Prisma.sql`"deletedAt" IS NULL`,
       ...(status ? [Prisma.sql`"status" = ${status}::"PassStatus"`] : []),
-      ...terms.map(t => Prisma.sql`${haystack} LIKE ${`%${escapeLike(t)}%`}`),
+      passSearchCondition(terms),
     ]
     const where = Prisma.join(conditions, ' AND ')
     const { skip, take } = paginate(pagination)
