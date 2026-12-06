@@ -12,12 +12,16 @@ import type {
   EventBreakdownItem,
   WalletTierBreakdown,
   OrgTierSummary,
+  AnalyticsChart,
 } from '../../../domain/analytics/repository/AnalyticsRepository.js'
 import { localDateKey } from '../utils/tzDate.js'
-import { rangeDayKeys, type AnalyticsRange } from '../../../domain/analytics/AnalyticsRange.js'
+import { chartGranularity, rangeDayKeys, type AnalyticsRange } from '../../../domain/analytics/AnalyticsRange.js'
+import { SCAN_EVENT_TYPES, REDEEM_EVENT_TYPES } from '../../../domain/analytics/eventGroups.js'
+import { toBusinessTime } from '../sql/businessTime.js'
+import { scanSeries } from '../sql/analyticsScope.js'
 
-const SCAN_TYPES: PassEventType[] = ['stamp_added', 'stamp_redeemed', 'points_added', 'points_redeemed', 'cashback_added', 'cashback_redeemed', 'membership_renewed', 'daypass_scanned', 'bundle_used', 'giftcard_credited', 'giftcard_redeemed', 'coupon_redeemed']
-const REDEEM_TYPES: PassEventType[] = ['stamp_redeemed', 'points_redeemed', 'cashback_redeemed', 'bundle_used', 'giftcard_redeemed', 'coupon_redeemed']
+const SCAN_TYPES = [...SCAN_EVENT_TYPES] as PassEventType[]
+const REDEEM_TYPES = [...REDEEM_EVENT_TYPES] as PassEventType[]
 const INACTIVE_THRESHOLD_DAYS = 30
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -46,7 +50,7 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
       this._db.pass.count({ where: { wallet: { organizationId }, deletedAt: null } }),
       this._db.pass.count({ where: { wallet: { organizationId }, deletedAt: null, createdAt: inRange } }),
       this._db.passEvent.count({ where: { organizationId, type: { in: SCAN_TYPES }, createdAt: inRange, pass: ACTIVE_PASS } }),
-      this._db.passEvent.count({ where: { organizationId, type: { in: REDEEM_TYPES }, pass: ACTIVE_PASS } }),
+      this._db.passEvent.count({ where: { organizationId, type: { in: REDEEM_TYPES }, createdAt: inRange, pass: ACTIVE_PASS } }),
       this._db.passEvent.findMany({
         where: { organizationId, type: { in: SCAN_TYPES }, createdAt: inRange, pass: ACTIVE_PASS },
         select: { passId: true },
@@ -61,12 +65,11 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
   }
 
   async getOrgChartByDay(organizationId: string, range: AnalyticsRange): Promise<DayCount[]> {
-    const tz = process.env.TZ ?? 'UTC'
 
     // GROUP BY en SQL: evita cargar todos los eventos en memoria del proceso.
-    // AT TIME ZONE convierte a la zona horaria del negocio antes de truncar el día.
+    // toBusinessTime convierte de UTC a la hora local del negocio antes de truncar el día.
     const rows = await this._db.$queryRaw<{ day: string; count: bigint }[]>`
-      SELECT TO_CHAR(DATE_TRUNC('day', "createdAt" AT TIME ZONE ${tz}), 'YYYY-MM-DD') AS day,
+      SELECT TO_CHAR(DATE_TRUNC('day', ${toBusinessTime('"createdAt"')}), 'YYYY-MM-DD') AS day,
              COUNT(*)::bigint AS count
       FROM "PassEvent"
       WHERE "organizationId" = ${organizationId}
@@ -77,6 +80,12 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
       ORDER BY day ASC`
 
     return fillChartDays(range, rows)
+  }
+
+  async getOrgChart(organizationId: string, range: AnalyticsRange): Promise<AnalyticsChart> {
+    const granularity = chartGranularity(range)
+    const points = await scanSeries(this._db, { organizationId }, range, granularity)
+    return { granularity, points: points.map(p => ({ date: p.key, count: p.count })) }
   }
 
   async getOrgActivityFeed(organizationId: string, limit: number): Promise<ActivityFeedItem[]> {
@@ -226,10 +235,9 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
   }
 
   async getWalletChartByDay(walletId: string, range: AnalyticsRange): Promise<DayCount[]> {
-    const tz = process.env.TZ ?? 'UTC'
 
     const rows = await this._db.$queryRaw<{ day: string; count: bigint }[]>`
-      SELECT TO_CHAR(DATE_TRUNC('day', "createdAt" AT TIME ZONE ${tz}), 'YYYY-MM-DD') AS day,
+      SELECT TO_CHAR(DATE_TRUNC('day', ${toBusinessTime('"createdAt"')}), 'YYYY-MM-DD') AS day,
              COUNT(*)::bigint AS count
       FROM "PassEvent"
       WHERE "walletId" = ${walletId}
@@ -243,14 +251,13 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
   }
 
   async getWalletInsights(walletId: string): Promise<WalletInsights> {
-    const tz = process.env.TZ ?? 'UTC'
 
     // Todas las agregaciones se hacen en la base de datos — sin carga in-memory.
     // Con millones de eventos, esto pasa de OOM a microsegundos de procesamiento SQL.
     const [hourRows, dayRows, topPassRows] = await Promise.all([
       // Mejor hora del día (en timezone local del negocio)
       this._db.$queryRaw<{ hour: number; count: bigint }[]>`
-        SELECT EXTRACT(HOUR FROM "createdAt" AT TIME ZONE ${tz})::int AS hour,
+        SELECT EXTRACT(HOUR FROM ${toBusinessTime('"createdAt"')})::int AS hour,
                COUNT(*)::bigint AS count
         FROM "PassEvent"
         WHERE "walletId" = ${walletId}
@@ -262,7 +269,7 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
 
       // Mejor día de la semana (0=domingo, 6=sábado)
       this._db.$queryRaw<{ dow: number; count: bigint }[]>`
-        SELECT EXTRACT(DOW FROM "createdAt" AT TIME ZONE ${tz})::int AS dow,
+        SELECT EXTRACT(DOW FROM ${toBusinessTime('"createdAt"')})::int AS dow,
                COUNT(*)::bigint AS count
         FROM "PassEvent"
         WHERE "walletId" = ${walletId}

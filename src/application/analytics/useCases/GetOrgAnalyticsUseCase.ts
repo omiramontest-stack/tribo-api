@@ -21,9 +21,10 @@ export class GetOrgAnalyticsUseCase {
     const isMember = await this._orgRepository.isMember(dto.adminId, dto.organizationId)
     if (!isMember) throw new AppError('FORBIDDEN', 'Forbidden', 403)
 
-    const [summary, chartByDay, recentActivity, topWallets, eventBreakdown, hasTiers] = await Promise.all([
+    const [summary, chartByDay, chart, recentActivity, topWallets, eventBreakdown, hasTiers] = await Promise.all([
       this._analyticsRepository.getOrgSummary(dto.organizationId, dto.range),
       this._analyticsRepository.getOrgChartByDay(dto.organizationId, dto.range),
+      this._analyticsRepository.getOrgChart(dto.organizationId, dto.range),
       this._analyticsRepository.getOrgActivityFeed(dto.organizationId, 20),
       this._analyticsRepository.getOrgTopWallets(dto.organizationId, dto.range),
       this._analyticsRepository.getOrgEventBreakdown(dto.organizationId, dto.range),
@@ -36,6 +37,7 @@ export class GetOrgAnalyticsUseCase {
       ? await this._analyticsRepository.getOrgTierSummary(dto.organizationId, dto.range)
       : null
 
-    return { summary, chartByDay, recentActivity, topWallets, eventBreakdown, tiers }
+    // `chartByDay` se conserva por compatibilidad con versiones previas del panel.
+    return { summary, chartByDay, chart, recentActivity, topWallets, eventBreakdown, tiers }
   }
 }
