@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'crypto'
+import { randomUUID } from 'crypto'
 import type { PassRepository } from '../../../domain/pass/repository/PassRepository.js'
 import type { WalletRepository } from '../../../domain/wallet/repository/WalletRepository.js'
 import type { OrganizationRepository } from '../../../domain/organization/repository/OrganizationRepository.js'
@@ -6,13 +6,7 @@ import type { PassEventRepository } from '../../../domain/analytics/repository/P
 import type { PassDownloadTokenRepository } from '../../../domain/pass/repository/PassDownloadTokenRepository.js'
 import { AppError } from '../../common/AppError.js'
 import { sendPassLinkSms } from '../../../infrastructure/sms/SmsService.js'
-
-const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-
-function randomBase62(length: number): string {
-  const bytes = randomBytes(length)
-  return Array.from(bytes).map(b => CHARS[b % 62]).join('')
-}
+import { issueDownloadLink } from '../downloadLink.js'
 
 export interface SendPassLinkDto {
   token: string
@@ -44,23 +38,7 @@ export class SendPassLinkUseCase {
     const org = await this._orgRepository.findById(dto.organizationId)
     if (!org) throw new AppError('ORG_NOT_FOUND', 'Organization not found', 404)
 
-    await this._downloadTokenRepository.invalidatePending(pass.id)
-
-    const shortToken = randomBase62(8)
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000)
-
-    await this._downloadTokenRepository.save({
-      id: randomUUID(),
-      passId: pass.id,
-      passToken: pass.token,
-      token: shortToken,
-      expiresAt: expiresAt.toISOString(),
-      usedAt: null,
-      createdAt: new Date().toISOString(),
-    })
-
-    const apiUrl = process.env.API_URL ?? 'http://localhost:3000'
-    const downloadUrl = `${apiUrl}/dl/${shortToken}`
+    const { url: downloadUrl } = await issueDownloadLink(this._downloadTokenRepository, pass, 'sms')
 
     await sendPassLinkSms({
       to: pass.phone,

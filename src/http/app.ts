@@ -74,6 +74,8 @@ import { SseTokenStore } from '../infrastructure/whatsapp/SseTokenStore.js'
 import { whatsappRoutes } from './routes/whatsapp.routes.js'
 import { RedeemDownloadTokenUseCase } from '../application/pass/useCases/RedeemDownloadTokenUseCase.js'
 import { ValidateDownloadTokenUseCase } from '../application/pass/useCases/ValidateDownloadTokenUseCase.js'
+import { CreatePassDownloadLinkUseCase } from '../application/pass/useCases/CreatePassDownloadLinkUseCase.js'
+import { GetPassDownloadLinkStatusUseCase } from '../application/pass/useCases/GetPassDownloadLinkStatusUseCase.js'
 
 // Use cases — cashback
 import { GetCashbackTransactionsUseCase } from '../application/cashback/useCases/GetCashbackTransactionsUseCase.js'
@@ -237,6 +239,8 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const sendPassWhatsApp = new SendPassWhatsAppUseCase(passRepo, walletRepo, orgRepo, passEventRepo, passDownloadTokenRepo, whatsappManager)
   const redeemDownloadToken = new RedeemDownloadTokenUseCase(passDownloadTokenRepo)
   const validateDownloadToken = new ValidateDownloadTokenUseCase(passDownloadTokenRepo)
+  const createDownloadLink = new CreatePassDownloadLinkUseCase(passRepo, walletRepo, orgRepo, passEventRepo, passDownloadTokenRepo)
+  const getDownloadLinkStatus = new GetPassDownloadLinkStatusUseCase(passRepo, walletRepo, orgRepo, passDownloadTokenRepo)
 
   // Cashback use cases
   const getCashbackTransactions = new GetCashbackTransactionsUseCase(passRepo, walletRepo, orgRepo, cashbackTransactionRepo)
@@ -294,7 +298,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, walletRepo, planGuard))
   app.register(geofenceRoutes(getGeofences, createGeofence, updateGeofence, deleteGeofence))
   app.register(walletTierRoutes(listWalletTiers, createWalletTier, updateWalletTier, deleteWalletTier))
-  app.register(passRoutes(generatePass, getPassByToken, getPassesByWallet, updatePassData, deletePass, scanDaypass, getCashbackTransactions, getScannedDaypasses, sendPassLink, validateDownloadToken, passRepo, planGuard, sendPassWhatsApp, renewPass, unarchivePass))
+  app.register(passRoutes(generatePass, getPassByToken, getPassesByWallet, updatePassData, deletePass, scanDaypass, getCashbackTransactions, getScannedDaypasses, sendPassLink, validateDownloadToken, passRepo, planGuard, sendPassWhatsApp, renewPass, unarchivePass, createDownloadLink, getDownloadLinkStatus))
   app.register(whatsappRoutes(whatsappManager, orgRepo, sseTokenStore))
   app.register(appleRoutes(prisma, passRepo, walletRepo, geofenceRepo, validateDownloadToken, redeemDownloadToken, effectiveWalletResolver, brandingResolver))
   app.register(analyticsRoutes(getOrgAnalytics, getWalletAnalytics))

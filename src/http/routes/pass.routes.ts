@@ -13,12 +13,17 @@ import type { SendPassWhatsAppUseCase } from '../../application/pass/useCases/Se
 import type { ValidateDownloadTokenUseCase } from '../../application/pass/useCases/ValidateDownloadTokenUseCase.js'
 import type { RenewPassUseCase } from '../../application/pass/useCases/RenewPassUseCase.js'
 import type { UnarchivePassUseCase } from '../../application/pass/useCases/UnarchivePassUseCase.js'
+import type { CreatePassDownloadLinkUseCase } from '../../application/pass/useCases/CreatePassDownloadLinkUseCase.js'
+import type { GetPassDownloadLinkStatusUseCase } from '../../application/pass/useCases/GetPassDownloadLinkStatusUseCase.js'
 import { authenticate, requireOrgContext, isValidAdminRequest } from '../middlewares/authenticate.js'
 import { generateGoogleWalletUrl } from '../../infrastructure/google/GoogleWalletService.js'
 import { buildStampsHeroImage } from '../../infrastructure/apple/assets/StampsStripGenerator.js'
 import type { StampsRules } from '../../domain/wallet/entities/WalletRules.js'
 import type { StampsData } from '../../domain/pass/entities/PassData.js'
-import { sendWhatsAppRateLimit, daypassScanRateLimit, sendPassLinkRateLimit } from '../plugins/rateLimit.js'
+import {
+  sendWhatsAppRateLimit, daypassScanRateLimit, sendPassLinkRateLimit,
+  passDownloadLinkRateLimit, passDownloadLinkStatusRateLimit,
+} from '../plugins/rateLimit.js'
 import type { PassRepository } from '../../domain/pass/repository/PassRepository.js'
 import type { PlanGuard } from '../middlewares/checkPlan.js'
 import { parsePagination } from '../../application/common/Pagination.js'
@@ -55,6 +60,8 @@ export function passRoutes(
   sendPassWhatsApp: SendPassWhatsAppUseCase,
   renewPass: RenewPassUseCase,
   unarchivePass: UnarchivePassUseCase,
+  createDownloadLink: CreatePassDownloadLinkUseCase,
+  getDownloadLinkStatus: GetPassDownloadLinkStatusUseCase,
 ) {
   return async (app: FastifyInstance) => {
     // Public — validate short link, always return OG meta HTML with instant JS redirect.
@@ -208,6 +215,26 @@ ${image ? `<meta property="og:image" content="${image}">` : ''}
         organizationId: request.admin.organizationId!,
       })
       reply.send({ ok: true })
+    })
+
+    // QR de descarga: link de un solo uso para que el cliente escanee y agregue su pase.
+    app.post('/passes/:token/download-link', { ...passDownloadLinkRateLimit, preHandler: [authenticate, requireOrgContext] }, async (request, reply) => {
+      const { token } = request.params as { token: string }
+      reply.code(201).send(await createDownloadLink.run({
+        token,
+        adminId: request.admin.adminId,
+        organizationId: request.admin.organizationId!,
+      }))
+    })
+
+    app.get('/passes/:token/download-link/:linkToken', { ...passDownloadLinkStatusRateLimit, preHandler: [authenticate, requireOrgContext] }, async (request, reply) => {
+      const { token, linkToken } = request.params as { token: string; linkToken: string }
+      reply.send(await getDownloadLinkStatus.run({
+        token,
+        linkToken,
+        adminId: request.admin.adminId,
+        organizationId: request.admin.organizationId!,
+      }))
     })
 
     app.post('/passes/:token/renew', { preHandler: [authenticate, requireOrgContext] }, async (request, reply) => {
