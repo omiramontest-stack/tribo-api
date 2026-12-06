@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import { DEFAULT_WALLET_SETTINGS } from '../../../domain/wallet/entities/WalletSettings.js'
 import type { CampaignRepository } from '../../../domain/campaign/repository/CampaignRepository.js'
 import type { OrganizationRepository } from '../../../domain/organization/repository/OrganizationRepository.js'
 import type { WalletRepository } from '../../../domain/wallet/repository/WalletRepository.js'
@@ -60,6 +61,7 @@ export class ScheduleCampaignUseCase {
       type: 'stamps' as const,
       id: '', organizationId: '', primaryColor: '', accentColor: '',
       description: '', logoUrl: null, businessRules: null, theme: null, createdAt: '', deletedAt: null,
+      settings: { ...DEFAULT_WALLET_SETTINGS },
     }
 
     // ── Cargar push tokens en batch (1 sola query IN, no 1 por pass) ────────────

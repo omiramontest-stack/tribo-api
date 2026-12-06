@@ -1,10 +1,11 @@
 import type { ChartGranularity } from '../AnalyticsRange.js'
+import type { RevenueSection } from './Revenue.js'
 
 /**
  * Secciones opcionales de la analítica. El panel pide solo las que el usuario agregó a
  * su tablero, así que la API calcula únicamente lo necesario.
  */
-export const ANALYTICS_SECTION_IDS = ['comparison', 'opportunities', 'funnel', 'heatmap', 'topCustomers', 'tiers'] as const
+export const ANALYTICS_SECTION_IDS = ['comparison', 'opportunities', 'funnel', 'heatmap', 'topCustomers', 'tiers', 'revenue'] as const
 export type AnalyticsSectionId = typeof ANALYTICS_SECTION_IDS[number]
 
 // ── Reglas de negocio ─────────────────────────────────────────────────────────
@@ -95,4 +96,5 @@ export interface AnalyticsSectionsData {
   topCustomers?: TopCustomer[]
   /** `null` si la wallet/organización no usa niveles. */
   tiers?: TiersSection | null
+  revenue?: RevenueSection
 }

@@ -1,5 +1,6 @@
 import type { WalletRules } from './WalletRules.js'
 import type { WalletThemeOverrides } from './WalletTheme.js'
+import type { WalletSettings } from './WalletSettings.js'
 
 export type WalletType = 'stamps' | 'membership' | 'points' | 'cashback' | 'daypass' | 'bundle' | 'giftcard' | 'coupon'
 
@@ -21,6 +22,8 @@ export interface Wallet {
    * Resolver con {@link resolveWalletTheme} antes de usar.
    */
   theme: WalletThemeOverrides | null
+  /** Configuración operativa (escaneo y ganancias), siempre resuelta con sus defaults. */
+  settings: WalletSettings
   createdAt: string
   deletedAt: string | null
 }

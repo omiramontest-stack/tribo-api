@@ -4,6 +4,8 @@ import type { WalletRepository } from '../../../domain/wallet/repository/WalletR
 import { chartGranularity, previousRange, type AnalyticsRange } from '../../../domain/analytics/AnalyticsRange.js'
 import type { AnalyticsSectionId, AnalyticsSectionsData, ComparisonSection } from '../../../domain/analytics/sections/AnalyticsSections.js'
 import { AppError } from '../../common/AppError.js'
+import { computeRevenue } from '../../../domain/analytics/sections/Revenue.js'
+import { DEFAULT_CURRENCY } from '../../../domain/wallet/entities/WalletSettings.js'
 
 export interface GetAnalyticsSectionsDto {
   organizationId: string
@@ -36,6 +38,13 @@ export class GetAnalyticsSectionsUseCase {
       heatmap: (scope, range) => repo.heatmap(scope, range),
       topCustomers: (scope, range) => repo.topCustomers(scope, range),
       tiers: (scope, range) => repo.tiers(scope, range),
+      revenue: async (scope, range) => {
+        const [current, previous] = await Promise.all([
+          repo.revenueByWallet(scope, range),
+          repo.revenueByWallet(scope, previousRange(range)),
+        ])
+        return computeRevenue(current, previous, DEFAULT_CURRENCY)
+      },
     }
   }
 

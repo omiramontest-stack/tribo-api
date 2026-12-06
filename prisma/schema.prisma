@@ -197,6 +197,8 @@ model Wallet {
   accentColor    String
   description    String
   rules          Json
+  /// Configuración operativa (escaneo y ganancias); null = valores por defecto.
+  settings       Json?
   businessRules  String?
   /// Overrides visuales del negocio (WalletThemeOverrides). Null = render por defecto.
   theme          Json?

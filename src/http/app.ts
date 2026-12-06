@@ -1,4 +1,5 @@
 import Fastify from 'fastify'
+import { UpdateWalletSettingsUseCase } from '../application/wallet/useCases/UpdateWalletSettingsUseCase.js'
 import type { FastifyInstance } from 'fastify'
 import { prisma } from '../infrastructure/database/prisma.js'
 import { AppError } from '../application/common/AppError.js'
@@ -308,7 +309,8 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   app.register(supportRoutes(getSupportContext, searchCustomers, startSupportSession, endSupportSession, getOrganizationSupportAccess, updateOrganizationSupportAccess))
   app.register(authRoutes(loginUseCase, registerUseCase, googleAuthUseCase, onboardingUseCase, orgRepo, sendVerificationEmail, verifyEmail, requestEmailChange, confirmEmailChange, changePassword, requestPasswordReset, resetPassword, authRepo, createSessionCode, exchangeSessionCode))
   app.register(organizationRoutes(getMyOrganizations, getMembers, inviteUser, getInvitation, acceptInvitation, updateOrganization, updateMemberRole, removeMember, createOrganization))
-  app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, walletRepo, planGuard))
+  const updateWalletSettings = new UpdateWalletSettingsUseCase(walletRepo, orgRepo)
+  app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, walletRepo, planGuard, updateWalletSettings))
   app.register(geofenceRoutes(getGeofences, createGeofence, updateGeofence, deleteGeofence))
   app.register(walletTierRoutes(listWalletTiers, createWalletTier, updateWalletTier, deleteWalletTier))
   app.register(passRoutes(generatePass, getPassByToken, getPassesByWallet, updatePassData, deletePass, scanDaypass, getCashbackTransactions, getScannedDaypasses, sendPassLink, validateDownloadToken, passRepo, planGuard, sendPassWhatsApp, renewPass, unarchivePass, createDownloadLink, getDownloadLinkStatus))

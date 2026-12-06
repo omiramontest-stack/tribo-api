@@ -20,6 +20,7 @@ import { sendPassUpdateNotification } from '../../../infrastructure/apple/ApnsSe
 import { updateGoogleWalletObject } from '../../../infrastructure/google/GoogleWalletService.js'
 import type { PassEventType } from '../../../domain/analytics/entities/PassEvent.js'
 import { extendExpiredPass, type ExpiryExtension } from '../../../domain/pass/passExpiry.js'
+import { VisitRuleError, purchaseAmountForVisit, stampsForScan } from '../../../domain/pass/visitRules.js'
 
 function roundCents(value: number): number {
   return Math.round(value * 100) / 100
@@ -61,7 +62,10 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, UpdateP
     // diseño provienen del tier actual, no de la wallet base.
     const effectiveWallet = await this._effectiveWalletResolver.resolve(wallet, pass)
 
+    // El monto se valida antes de aplicar la acción: si es obligatorio y falta, no se registra nada.
+    const purchaseAmount = this.withVisitRules(() => purchaseAmountForVisit(dto.action, dto.purchaseAmount, wallet.settings))
     const result = await this.resolveAction(pass, effectiveWallet, dto)
+    if (purchaseAmount !== null) result.eventMetadata = { ...result.eventMetadata, purchaseAmount }
 
     // La caducidad no es un impedimento: una visita sobre un pase de lealtad caducado
     // lo reactiva con una vigencia nueva, y queda registrado en el evento.
@@ -93,8 +97,10 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, UpdateP
     const { action } = dto
     const data = pass.data
 
-    if (action === 'add_stamp' && data.type === 'stamps')
-      return this.applyAddStamp(data, wallet.rules as StampsRules)
+    if (action === 'add_stamp' && data.type === 'stamps') {
+      const quantity = this.withVisitRules(() => stampsForScan(dto.amount, wallet.settings))
+      return this.applyAddStamp(data, wallet.rules as StampsRules, quantity)
+    }
 
     if (action === 'add_points' && data.type === 'points')
       return this.applyAddPoints(data, dto.amount ?? 1, wallet.rules as PointsRules)
@@ -162,8 +168,19 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, UpdateP
     ])
   }
 
-  private applyAddStamp(data: StampsData, rules: StampsRules): ActionResult {
-    const newStamps = Math.min(data.currentStamps + 1, rules.totalStamps)
+  /** Traduce una regla de visita incumplida a un error HTTP 400 con su código. */
+  private withVisitRules<T>(check: () => T): T {
+    try {
+      return check()
+    } catch (e) {
+      if (e instanceof VisitRuleError) throw new AppError(e.code, e.message, 400)
+      throw e
+    }
+  }
+
+  private applyAddStamp(data: StampsData, rules: StampsRules, quantity: number): ActionResult {
+    // Nunca se pasa del total: los sellos sobrantes de un escaneo múltiple no se acumulan.
+    const newStamps = Math.min(data.currentStamps + quantity, rules.totalStamps)
     const isComplete = newStamps >= rules.totalStamps
     // Al completar (8/8) solo marcamos el pase como `completed`; la redención
     // (stamp_redeemed) se contabiliza cuando el negocio reclama y reinicia el
@@ -172,7 +189,12 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, UpdateP
       updatedData: { ...data, currentStamps: newStamps },
       newStatus: isComplete ? 'completed' : undefined,
       eventType: 'stamp_added',
-      eventMetadata: { currentStamps: newStamps, totalStamps: rules.totalStamps, completed: isComplete },
+      eventMetadata: {
+        currentStamps: newStamps,
+        totalStamps: rules.totalStamps,
+        completed: isComplete,
+        quantity: newStamps - data.currentStamps,
+      },
     }
   }
 

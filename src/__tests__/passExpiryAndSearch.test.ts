@@ -10,6 +10,7 @@ import { describe, it, expect, mock } from 'bun:test'
 import { extendExpiredPass, isPassExpired } from '../domain/pass/passExpiry.js'
 import { escapeLike, passSearchTerms } from '../domain/pass/passSearch.js'
 import type { PassData } from '../domain/pass/entities/PassData.js'
+import { DEFAULT_WALLET_SETTINGS } from '../domain/wallet/entities/WalletSettings.js'
 import type { WalletRules } from '../domain/wallet/entities/WalletRules.js'
 
 // mock.module es global en bun: se exportan todas las funciones para no romper otros tests.
@@ -62,7 +63,7 @@ describe('extendExpiredPass', () => {
 describe('UpdatePassDataUseCase — scanning an expired pass', () => {
   function build(data: PassData) {
     const pass = { id: 'p1', token: 't1', walletId: 'w1', status: 'active', data }
-    const wallet = { id: 'w1', organizationId: 'org-1', rules: stampsRules }
+    const wallet = { id: 'w1', organizationId: 'org-1', rules: stampsRules, settings: { ...DEFAULT_WALLET_SETTINGS } }
     const events: unknown[] = []
     const useCase = new UpdatePassDataUseCase(
       { findById: mock(async () => wallet) } as never,

@@ -2,6 +2,7 @@ import type { AnalyticsRange, ChartGranularity } from '../AnalyticsRange.js'
 import type {
   FunnelSection, HeatmapSection, OpportunitiesSection, PeriodTotals, TiersSection, TopCustomer,
 } from '../sections/AnalyticsSections.js'
+import type { WalletRevenueRow } from '../sections/Revenue.js'
 
 export interface AnalyticsScope {
   organizationId: string
@@ -17,4 +18,6 @@ export interface AnalyticsSectionsRepository {
   topCustomers(scope: AnalyticsScope, range: AnalyticsRange): Promise<TopCustomer[]>
   /** `null` si no hay niveles configurados en el alcance. */
   tiers(scope: AnalyticsScope, range: AnalyticsRange): Promise<TiersSection | null>
+  /** Totales de dinero por wallet en el periodo (todas las wallets del alcance, aun sin actividad). */
+  revenueByWallet(scope: AnalyticsScope, range: AnalyticsRange): Promise<WalletRevenueRow[]>
 }
