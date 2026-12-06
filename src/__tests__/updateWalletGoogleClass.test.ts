@@ -61,6 +61,14 @@ describe('UpdateWalletUseCase → Google LoyaltyClass', () => {
     expect(sentGeofences).toBe(geofences)
   })
 
+  it('does not touch the class when only the rules change', async () => {
+    updateGoogleWalletClass.mockClear()
+    await build([{ id: 'p-1', data: { type: 'stamps' } }])
+      .run({ id: 'w-1', organizationId: 'org-1', adminId: 'a-1', rules: { type: 'stamps' } as never })
+    await flush()
+    expect(updateGoogleWalletClass).not.toHaveBeenCalled()
+  })
+
   it('skips Google when the wallet has no passes yet', async () => {
     updateGoogleWalletClass.mockClear()
     await build([]).run({ id: 'w-1', organizationId: 'org-1', adminId: 'a-1', logoUrl: 'https://new/logo.png' })

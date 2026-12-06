@@ -73,12 +73,12 @@ export class UpdateWalletUseCase implements UseCase<UpdateWalletDto, Wallet> {
 
     // 5. Notificar dispositivos en background (fire-and-forget)
     //    No bloqueamos la respuesta de la API — si falla el push, no falla el update.
-    this._dispatchDeviceUpdates(saved).catch(() => { /* silenciado — ya logueado internamente */ })
+    this._dispatchDeviceUpdates(saved, affectsGoogleClass(existing, saved)).catch(() => { /* silenciado — ya logueado internamente */ })
 
     return saved
   }
 
-  private async _dispatchDeviceUpdates(wallet: Wallet): Promise<void> {
+  private async _dispatchDeviceUpdates(wallet: Wallet, refreshGoogleClass: boolean): Promise<void> {
     // Marcar passes como actualizados ANTES de notificar para que el endpoint Apple
     // /v1/devices/:deviceId/registrations filtre correctamente por passesUpdatedSince
     // y solo devuelva los passes de esta wallet, no los de otras wallets del dispositivo.
@@ -95,9 +95,9 @@ export class UpdateWalletUseCase implements UseCase<UpdateWalletDto, Wallet> {
     if (!passes.length) return
 
     // Google: logo, nombre y color de fondo viven en la LoyaltyClass, no en cada objeto.
-    // Sin este PUT el cambio de logo nunca llega a Google Wallet. Se envían las geofences
-    // activas para no borrar las locations de la clase.
-    await updateGoogleWalletClass(wallet, geofences)
+    // Sin este PUT el cambio de logo nunca llega a Google Wallet. Solo se re-envía si
+    // cambió algo que vive en la clase, y con las geofences activas para no borrar sus locations.
+    if (refreshGoogleClass) await updateGoogleWalletClass(wallet, geofences)
 
     // Apple: un solo batch push — el iPhone llama al web service y descarga el .pkpass actualizado
     // Google: actualizar cada objeto individualmente, respetando el nivel de cada pase
@@ -107,4 +107,14 @@ export class UpdateWalletUseCase implements UseCase<UpdateWalletDto, Wallet> {
       ...passes.map(pass => updateGoogleWalletObject(toEffectiveWallet(wallet, tiers, passTierLevel(pass.data)), pass, branding)),
     ])
   }
+}
+
+/** Campos que se renderizan en la LoyaltyClass de Google (ver buildLoyaltyClass). */
+function affectsGoogleClass(before: Wallet, after: Wallet): boolean {
+  return before.logoUrl !== after.logoUrl ||
+    before.businessName !== after.businessName ||
+    before.primaryColor !== after.primaryColor ||
+    before.accentColor !== after.accentColor ||
+    before.businessRules !== after.businessRules ||
+    JSON.stringify(before.theme ?? null) !== JSON.stringify(after.theme ?? null)
 }
