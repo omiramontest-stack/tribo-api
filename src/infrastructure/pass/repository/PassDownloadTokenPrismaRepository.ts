@@ -10,6 +10,14 @@ export class PassDownloadTokenPrismaRepository implements PassDownloadTokenRepos
     return row ? this._toEntity(row) : null
   }
 
+  async findLatestByPassId(passId: string): Promise<PassDownloadToken | null> {
+    const row = await this._db.passDownloadToken.findFirst({
+      where: { passId },
+      orderBy: { createdAt: 'desc' },
+    })
+    return row ? this._toEntity(row) : null
+  }
+
   async save(token: PassDownloadToken): Promise<void> {
     await this._db.passDownloadToken.create({
       data: {

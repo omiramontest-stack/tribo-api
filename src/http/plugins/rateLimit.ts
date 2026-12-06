@@ -86,3 +86,23 @@ export const sendPassLinkRateLimit = {
     },
   },
 }
+
+// QR de descarga — se genera en mostrador; regenerarlo es normal (expiró, error), pero acotado
+export const passDownloadLinkRateLimit = {
+  config: {
+    rateLimit: {
+      max: 20,
+      timeWindow: '1 minute',
+    },
+  },
+}
+
+// Estado del QR — el panel consulta cada ~4s mientras el QR está en pantalla
+export const passDownloadLinkStatusRateLimit = {
+  config: {
+    rateLimit: {
+      max: 60,
+      timeWindow: '1 minute',
+    },
+  },
+}
