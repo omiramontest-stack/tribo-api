@@ -2,16 +2,28 @@ import { randomBytes, randomUUID } from 'crypto'
 import type { Pass } from '../../domain/pass/entities/Pass.js'
 import type { PassDownloadTokenRepository } from '../../domain/pass/repository/PassDownloadTokenRepository.js'
 
-const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+const BASE62_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+/** Largo del token corto de `/dl/:token` (62^8 ≈ 2.2e14 combinaciones). */
+const DOWNLOAD_TOKEN_LENGTH = 8
 
-/** Vigencia de los links de descarga según el canal. */
-export const DOWNLOAD_LINK_TTL_MS = {
-  sms: 5 * 60 * 1000,
-  whatsapp: 10 * 60 * 1000,
-  qr: 10 * 60 * 1000,
+const MS_PER_SECOND = 1000
+const MS_PER_MINUTE = 60 * MS_PER_SECOND
+
+/** Vigencia de los links de descarga según el canal, en minutos. */
+export const DOWNLOAD_LINK_TTL_MINUTES = {
+  /** El SMS llega al instante y es el canal más expuesto: vida corta. */
+  sms: 5,
+  whatsapp: 10,
+  qr: 10,
 } as const
 
-export type DownloadLinkChannel = keyof typeof DOWNLOAD_LINK_TTL_MS
+export type DownloadLinkChannel = keyof typeof DOWNLOAD_LINK_TTL_MINUTES
+
+export const DOWNLOAD_LINK_TTL_MS: Record<DownloadLinkChannel, number> = {
+  sms: DOWNLOAD_LINK_TTL_MINUTES.sms * MS_PER_MINUTE,
+  whatsapp: DOWNLOAD_LINK_TTL_MINUTES.whatsapp * MS_PER_MINUTE,
+  qr: DOWNLOAD_LINK_TTL_MINUTES.qr * MS_PER_MINUTE,
+}
 
 export interface IssuedDownloadLink {
   token: string
@@ -23,7 +35,7 @@ export interface IssuedDownloadLink {
 
 function randomBase62(length: number): string {
   const bytes = randomBytes(length)
-  return Array.from(bytes).map(b => CHARS[b % 62]).join('')
+  return Array.from(bytes).map(b => BASE62_ALPHABET[b % BASE62_ALPHABET.length]).join('')
 }
 
 export function downloadLinkUrl(token: string): string {
@@ -43,7 +55,7 @@ export async function issueDownloadLink(
 ): Promise<IssuedDownloadLink> {
   await repository.invalidatePending(pass.id)
 
-  const token = randomBase62(8)
+  const token = randomBase62(DOWNLOAD_TOKEN_LENGTH)
   const expiresAt = new Date(now.getTime() + DOWNLOAD_LINK_TTL_MS[channel]).toISOString()
 
   await repository.save({
@@ -60,6 +72,6 @@ export async function issueDownloadLink(
     token,
     url: downloadLinkUrl(token),
     expiresAt,
-    expiresInSeconds: Math.round(DOWNLOAD_LINK_TTL_MS[channel] / 1000),
+    expiresInSeconds: Math.round(DOWNLOAD_LINK_TTL_MS[channel] / MS_PER_SECOND),
   }
 }
