@@ -1,4 +1,5 @@
 import { type PrismaClient, Prisma } from '@prisma/client'
+import { resolveWalletSettings, type WalletSettings } from '../../../domain/wallet/entities/WalletSettings.js'
 import type { WalletRepository } from '../../../domain/wallet/repository/WalletRepository.js'
 import type { Wallet, WalletType } from '../../../domain/wallet/entities/Wallet.js'
 import type { WalletRules } from '../../../domain/wallet/entities/WalletRules.js'
@@ -57,6 +58,11 @@ export class WalletPrismaRepository implements WalletRepository {
     return this._toEntity(row)
   }
 
+  async updateSettings(id: string, settings: WalletSettings): Promise<Wallet> {
+    const row = await this._db.wallet.update({ where: { id }, data: { settings: { ...settings } } })
+    return this._toEntity(row)
+  }
+
   async delete(id: string): Promise<void> {
     await this._db.wallet.update({ where: { id }, data: { deletedAt: new Date() } })
   }
@@ -74,6 +80,7 @@ export class WalletPrismaRepository implements WalletRepository {
       rules: row.rules as unknown as WalletRules,
       businessRules: row.businessRules ?? null,
       theme: (row.theme as WalletThemeOverrides | null) ?? null,
+      settings: resolveWalletSettings(row.settings),
       createdAt: row.createdAt.toISOString(),
       deletedAt: row.deletedAt?.toISOString() ?? null,
     }

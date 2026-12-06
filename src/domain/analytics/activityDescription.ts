@@ -52,6 +52,11 @@ function shortDate(iso: string | null): string | null {
     : date.toLocaleDateString(BUSINESS_LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE })
 }
 
+/** Monto de compra registrado con la visita (configuración "monto de compra" de la wallet). */
+function purchaseNote(meta: Metadata): string | null {
+  return prefixed('compra de', money(num(meta, 'purchaseAmount')))
+}
+
 /** Aviso que se agrega cuando una visita reactivó un pase caducado (fase de caducidad). */
 function expiryRenewalNote(meta: Metadata): string | null {
   const extended = meta?.expiryExtended as { expiresAt?: unknown } | undefined
@@ -74,9 +79,15 @@ const DESCRIBERS: Record<PassEventType, Describer> = {
   stamp_added: (m) => {
     const current = num(m, 'currentStamps')
     const total = num(m, 'totalStamps')
+    const quantity = num(m, 'quantity') ?? 1
+    const several = quantity > 1
     return {
-      title: m?.completed === true ? 'Tarjeta de sellos completa' : 'Sello agregado',
-      detail: joinParts(current !== null && total !== null ? `${current}/${total} sellos` : null, expiryRenewalNote(m)),
+      title: m?.completed === true ? 'Tarjeta de sellos completa' : several ? `${quantity} sellos agregados` : 'Sello agregado',
+      detail: joinParts(
+        current !== null && total !== null ? `${current}/${total} sellos` : null,
+        purchaseNote(m),
+        expiryRenewalNote(m),
+      ),
     }
   },
   stamp_redeemed: (m) => {
@@ -92,6 +103,7 @@ const DESCRIBERS: Record<PassEventType, Describer> = {
       detail: joinParts(
         amount !== null ? `+${amount}` : null,
         current !== null && goal !== null ? `${current}/${goal}` : null,
+        purchaseNote(m),
         expiryRenewalNote(m),
       ),
     }
@@ -109,11 +121,11 @@ const DESCRIBERS: Record<PassEventType, Describer> = {
     title: 'Cashback canjeado',
     detail: joinParts(signedMoney('-', num(m, 'amount')), prefixed('saldo', money(num(m, 'balance')))),
   }),
-  membership_renewed: (m) => ({ title: 'Membresía renovada', detail: prefixed('hasta', shortDate(str(m, 'expiresAt'))) }),
+  membership_renewed: (m) => ({ title: 'Membresía renovada', detail: joinParts(prefixed('hasta', shortDate(str(m, 'expiresAt'))), purchaseNote(m)) }),
   daypass_scanned: (m) => ({ title: 'Day Pass validado', detail: str(m, 'eventName') }),
   bundle_used: (m) => {
     const remaining = num(m, 'remainingUses')
-    return { title: 'Uso de paquete registrado', detail: remaining !== null ? `quedan ${remaining}` : null }
+    return { title: 'Uso de paquete registrado', detail: joinParts(remaining !== null ? `quedan ${remaining}` : null, purchaseNote(m)) }
   },
   giftcard_credited: (m) => ({
     title: 'Saldo agregado a gift card',

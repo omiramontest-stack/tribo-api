@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_MONEY_AMOUNT } from '../../domain/wallet/entities/WalletSettings.js'
 import type { FastifyInstance } from 'fastify'
 import type { GeneratePassUseCase } from '../../application/pass/useCases/GeneratePassUseCase.js'
 import type { GetPassByTokenUseCase } from '../../application/pass/useCases/GetPassByTokenUseCase.js'
@@ -39,7 +40,7 @@ const generateSchema = z.object({
 const updateSchema = z.object({
   action: z.enum(['add_stamp', 'add_points', 'renew_membership', 'add_cashback', 'subtract_cashback', 'use_bundle', 'add_giftcard', 'subtract_giftcard', 'redeem_coupon']),
   amount: z.number().int().positive().optional(),
-  purchaseAmount: z.number().positive().optional(),
+  purchaseAmount: z.number().positive().max(MAX_MONEY_AMOUNT).optional(),
   cashbackPercent: z.number().positive().max(100).optional(),
   description: z.string().optional(),
 })

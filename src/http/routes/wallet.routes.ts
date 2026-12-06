@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import type { UpdateWalletSettingsUseCase } from '../../application/wallet/useCases/UpdateWalletSettingsUseCase.js'
+import {
+  MAX_MONEY_AMOUNT, MAX_STAMPS_PER_SCAN, MIN_STAMPS_PER_SCAN, PURCHASE_AMOUNT_MODES,
+} from '../../domain/wallet/entities/WalletSettings.js'
 import type { FastifyInstance } from 'fastify'
 import type { CreateWalletUseCase } from '../../application/wallet/useCases/CreateWalletUseCase.js'
 import type { GetWalletsUseCase } from '../../application/wallet/useCases/GetWalletsUseCase.js'
@@ -108,6 +112,14 @@ const updateSchema = z.object({
   theme: themeSchema.nullable().optional(),
 }).refine(data => Object.keys(data).length > 0, { message: 'At least one field must be provided' })
 
+const settingsSchema = z.object({
+  maxStampsPerScan: z.number().int().min(MIN_STAMPS_PER_SCAN).max(MAX_STAMPS_PER_SCAN).optional(),
+  purchaseAmount: z.enum(PURCHASE_AMOUNT_MODES).optional(),
+  averageTicket: z.number().positive().max(MAX_MONEY_AMOUNT).nullable().optional(),
+  rewardCost: z.number().positive().max(MAX_MONEY_AMOUNT).nullable().optional(),
+  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+})
+
 export function walletRoutes(
   createWallet: CreateWalletUseCase,
   getWallets: GetWalletsUseCase,
@@ -116,6 +128,7 @@ export function walletRoutes(
   updateWallet: UpdateWalletUseCase,
   walletRepo: WalletRepository,
   planGuard: PlanGuard,
+  updateWalletSettings: UpdateWalletSettingsUseCase,
 ) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', authenticate)
@@ -169,6 +182,22 @@ export function walletRoutes(
           ...body.data,
         }),
       )
+    })
+
+    // Configuración operativa (escaneo y ganancias): no modifica el diseño de los pases.
+    app.patch('/organizations/:orgId/wallets/:id/settings', async (request, reply) => {
+      const { orgId, id } = request.params as { orgId: string; id: string }
+      if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
+
+      const body = settingsSchema.safeParse(request.body)
+      if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
+
+      reply.send(await updateWalletSettings.run({
+        walletId: id,
+        organizationId: orgId,
+        adminId: request.admin.adminId,
+        changes: body.data,
+      }))
     })
 
     app.delete('/organizations/:orgId/wallets/:id', async (request, reply) => {

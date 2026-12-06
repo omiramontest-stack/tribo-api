@@ -10,3 +10,14 @@ export const SCAN_EVENT_TYPES: readonly PassEventType[] = [
 export const REDEEM_EVENT_TYPES: readonly PassEventType[] = [
   'stamp_redeemed', 'points_redeemed', 'cashback_redeemed', 'bundle_used', 'giftcard_redeemed', 'coupon_redeemed',
 ]
+
+/** Visitas en las que se puede registrar un monto de compra (ventas reales). */
+export const PURCHASE_EVENT_TYPES: readonly PassEventType[] = [
+  'stamp_added', 'points_added', 'bundle_used', 'membership_renewed', 'cashback_added',
+]
+
+/** Visitas sin monto que se pueden estimar con el ticket promedio. */
+export const ESTIMABLE_VISIT_TYPES: readonly PassEventType[] = ['stamp_added', 'points_added', 'bundle_used']
+
+/** Premios que le cuestan al negocio (se multiplican por el costo del premio). */
+export const REWARD_EVENT_TYPES: readonly PassEventType[] = ['stamp_redeemed', 'points_redeemed', 'coupon_redeemed']

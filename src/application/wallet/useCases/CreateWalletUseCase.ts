@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import { DEFAULT_WALLET_SETTINGS } from '../../../domain/wallet/entities/WalletSettings.js'
 import type { WalletRepository } from '../../../domain/wallet/repository/WalletRepository.js'
 import type { OrganizationRepository } from '../../../domain/organization/repository/OrganizationRepository.js'
 import type { Wallet } from '../../../domain/wallet/entities/Wallet.js'
@@ -31,6 +32,7 @@ export class CreateWalletUseCase implements UseCase<CreateWalletDto, Wallet> {
       rules: dto.rules,
       businessRules: dto.businessRules ?? null,
       theme: dto.theme ?? null,
+      settings: { ...DEFAULT_WALLET_SETTINGS },
       createdAt: new Date().toISOString(),
       deletedAt: null,
     }

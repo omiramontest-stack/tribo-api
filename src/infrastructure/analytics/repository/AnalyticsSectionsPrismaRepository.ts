@@ -8,7 +8,10 @@ import {
   type CustomerRef, type FunnelSection, type HeatmapSection, type Opportunity, type OpportunitiesSection,
   type PeriodTotals, type TiersSection, type TopCustomer,
 } from '../../../domain/analytics/sections/AnalyticsSections.js'
-import { REDEEM_EVENT_TYPES, SCAN_EVENT_TYPES } from '../../../domain/analytics/eventGroups.js'
+import {
+  ESTIMABLE_VISIT_TYPES, PURCHASE_EVENT_TYPES, REDEEM_EVENT_TYPES, REWARD_EVENT_TYPES, SCAN_EVENT_TYPES,
+} from '../../../domain/analytics/eventGroups.js'
+import type { WalletRevenueRow } from '../../../domain/analytics/sections/Revenue.js'
 import { toBusinessTime } from '../sql/businessTime.js'
 import { eventScopeSql, eventTypesSql, inRangeSql, passScopeSql, scanSeries } from '../sql/analyticsScope.js'
 
@@ -198,6 +201,33 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
       distribution: distribution.map(r => ({ level: Number(r.level), activeCount: toNumber(r.count) })),
       upgradesInPeriod: toNumber(upgrades[0]?.count),
     }
+  }
+
+  async revenueByWallet(scope: AnalyticsScope, range: AnalyticsRange): Promise<WalletRevenueRow[]> {
+    const metaNumber = (key: string) => Prisma.sql`(e."metadata"->>${key})::float8`
+    const hasPurchase = Prisma.sql`e."metadata"->>'purchaseAmount' IS NOT NULL`
+    const sumWhere = (value: Prisma.Sql, condition: Prisma.Sql) => Prisma.sql`COALESCE(SUM(${value}) FILTER (WHERE ${condition}), 0)::float8`
+    const countWhere = (condition: Prisma.Sql) => Prisma.sql`COUNT(e."id") FILTER (WHERE ${condition})::int`
+    const walletFilter = scope.walletId ? Prisma.sql` AND w."id" = ${scope.walletId}` : Prisma.empty
+
+    const rows = await this._db.$queryRaw<WalletRevenueRow[]>`
+      SELECT w."id" AS "walletId", w."businessName" AS "walletName", w."type"::text AS "walletType",
+             w."settings", w."rules",
+             ${sumWhere(metaNumber('purchaseAmount'), Prisma.sql`${eventTypesSql(PURCHASE_EVENT_TYPES)} AND ${hasPurchase}`)} AS "recordedSales",
+             ${countWhere(Prisma.sql`${eventTypesSql(PURCHASE_EVENT_TYPES)} AND ${hasPurchase}`)} AS "recordedVisits",
+             ${countWhere(Prisma.sql`${eventTypesSql(ESTIMABLE_VISIT_TYPES)} AND NOT (${hasPurchase})`)} AS "unrecordedVisits",
+             ${countWhere(eventTypesSql(REWARD_EVENT_TYPES))} AS "rewards",
+             ${sumWhere(metaNumber('cashbackAmount'), eventTypesSql(['cashback_added']))} AS "cashbackGiven",
+             ${sumWhere(metaNumber('amount'), eventTypesSql(['cashback_redeemed']))} AS "cashbackRedeemed",
+             ${sumWhere(metaNumber('amount'), eventTypesSql(['giftcard_credited']))} AS "giftcardsSold",
+             ${sumWhere(metaNumber('amount'), eventTypesSql(['giftcard_redeemed']))} AS "giftcardsUsed"
+      FROM "Wallet" w
+      LEFT JOIN "PassEvent" e
+        ON e."walletId" = w."id" AND ${inRangeSql('e."createdAt"', range)}
+       AND EXISTS (SELECT 1 FROM "Pass" p WHERE p."id" = e."passId" AND p."deletedAt" IS NULL)
+      WHERE w."organizationId" = ${scope.organizationId} AND w."deletedAt" IS NULL${walletFilter}
+      GROUP BY w."id"`
+    return rows
   }
 
   // ── Oportunidades ──────────────────────────────────────────────────────────
