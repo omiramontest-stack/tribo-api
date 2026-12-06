@@ -20,6 +20,9 @@ model Admin {
   passwordResetToken              String?              @unique
   passwordResetTokenExpiresAt     DateTime?
   refreshTokenHash                String?
+  /// Versión de Términos/Aviso de Privacidad aceptada al crear la cuenta (null = cuenta previa).
+  legalVersionAccepted            String?
+  legalAcceptedAt                 DateTime?
   createdAt                       DateTime             @default(now())
   deletedAt                       DateTime?
   memberships                     OrganizationMember[]

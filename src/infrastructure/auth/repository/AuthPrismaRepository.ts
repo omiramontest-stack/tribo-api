@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
-import type { AuthRepository } from '../../../domain/auth/repository/AuthRepository.js'
+import type { AuthRepository, NewAdminData } from '../../../domain/auth/repository/AuthRepository.js'
 import type { Admin } from '../../../domain/auth/entities/Admin.js'
 
 export class AuthPrismaRepository implements AuthRepository {
@@ -23,8 +23,15 @@ export class AuthPrismaRepository implements AuthRepository {
     return { id: row.id, email: row.email, emailVerified: row.emailVerified }
   }
 
-  async create(data: { email: string; passwordHash?: string; googleId?: string; emailVerified?: boolean }): Promise<Admin> {
-    const row = await this._db.admin.create({ data: { ...data, emailVerified: data.emailVerified ?? false } })
+  async create({ legalAcceptance, ...data }: NewAdminData): Promise<Admin> {
+    const row = await this._db.admin.create({
+      data: {
+        ...data,
+        emailVerified: data.emailVerified ?? false,
+        legalVersionAccepted: legalAcceptance?.version ?? null,
+        legalAcceptedAt: legalAcceptance?.acceptedAt ?? null,
+      },
+    })
     return { id: row.id, email: row.email, emailVerified: row.emailVerified }
   }
 
