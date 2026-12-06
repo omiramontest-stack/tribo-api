@@ -20,6 +20,7 @@ import type { AuthRepository } from '../../domain/auth/repository/AuthRepository
 import { authenticate } from '../middlewares/authenticate.js'
 import { signTokens, COOKIE_OPTS, hashToken } from '../utils/tokens.js'
 import { loginRateLimit, forgotPasswordRateLimit } from '../plugins/rateLimit.js'
+import { LEGAL_VERSION_MAX_LENGTH } from '../../domain/legal/legalVersion.js'
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -29,6 +30,8 @@ const loginSchema = z.object({
 const registerSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
+  // Opcional por compatibilidad con clientes previos; el front actual siempre lo envía.
+  acceptedLegalVersion: z.string().max(LEGAL_VERSION_MAX_LENGTH).optional(),
 })
 
 const onboardingSchema = z.object({
