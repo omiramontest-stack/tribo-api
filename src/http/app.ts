@@ -150,7 +150,6 @@ import { appleRoutes } from './routes/apple.routes.js'
 import { analyticsRoutes } from './routes/analytics.routes.js'
 import { ActivityPrismaRepository } from '../infrastructure/analytics/repository/ActivityPrismaRepository.js'
 import { ListActivityUseCase } from '../application/analytics/useCases/ListActivityUseCase.js'
-import { ExportActivityCsvUseCase } from '../application/analytics/useCases/ExportActivityCsvUseCase.js'
 
 export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorker; whatsappManager: WhatsAppSessionManager; whatsappCleanup: WhatsAppCleanupWorker }> {
   const app = Fastify({ logger: true })
@@ -252,7 +251,6 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   // Analytics use cases
   const getOrgAnalytics = new GetOrgAnalyticsUseCase(analyticsRepo, orgRepo, walletTierRepo)
   const listActivity = new ListActivityUseCase(activityRepo, orgRepo)
-  const exportActivityCsv = new ExportActivityCsvUseCase(activityRepo, orgRepo)
   const getWalletAnalytics = new GetWalletAnalyticsUseCase(analyticsRepo, walletRepo, walletTierRepo, orgRepo)
 
   // Campaign
@@ -307,7 +305,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   app.register(passRoutes(generatePass, getPassByToken, getPassesByWallet, updatePassData, deletePass, scanDaypass, getCashbackTransactions, getScannedDaypasses, sendPassLink, validateDownloadToken, passRepo, planGuard, sendPassWhatsApp, renewPass, unarchivePass, createDownloadLink, getDownloadLinkStatus))
   app.register(whatsappRoutes(whatsappManager, orgRepo, sseTokenStore))
   app.register(appleRoutes(prisma, passRepo, walletRepo, geofenceRepo, validateDownloadToken, redeemDownloadToken, effectiveWalletResolver, brandingResolver))
-  app.register(analyticsRoutes(getOrgAnalytics, getWalletAnalytics, listActivity, exportActivityCsv))
+  app.register(analyticsRoutes(getOrgAnalytics, getWalletAnalytics, listActivity))
   app.register(campaignRoutes(createCampaign, previewAudience, scheduleCampaign, cancelCampaign, getCampaigns, getCampaignById, getCampaignStats, planGuard))
   app.register(billingRoutes(getBillingStatus, createCheckout, buyCredits, handleWebhook, billingRepo, stripeService))
 

@@ -1,4 +1,5 @@
-import type { AnalyticsRepository, AnalyticsPeriod } from '../../../domain/analytics/repository/AnalyticsRepository.js'
+import type { AnalyticsRepository } from '../../../domain/analytics/repository/AnalyticsRepository.js'
+import type { AnalyticsRange } from '../../../domain/analytics/AnalyticsRange.js'
 import type { OrganizationRepository } from '../../../domain/organization/repository/OrganizationRepository.js'
 import type { WalletTierRepository } from '../../../domain/wallet/repository/WalletTierRepository.js'
 import { AppError } from '../../common/AppError.js'
@@ -6,7 +7,7 @@ import { AppError } from '../../common/AppError.js'
 export interface GetOrgAnalyticsDto {
   organizationId: string
   adminId: string
-  period: AnalyticsPeriod
+  range: AnalyticsRange
 }
 
 export class GetOrgAnalyticsUseCase {
@@ -21,18 +22,18 @@ export class GetOrgAnalyticsUseCase {
     if (!isMember) throw new AppError('FORBIDDEN', 'Forbidden', 403)
 
     const [summary, chartByDay, recentActivity, topWallets, eventBreakdown, hasTiers] = await Promise.all([
-      this._analyticsRepository.getOrgSummary(dto.organizationId, dto.period),
-      this._analyticsRepository.getOrgChartByDay(dto.organizationId, dto.period),
+      this._analyticsRepository.getOrgSummary(dto.organizationId, dto.range),
+      this._analyticsRepository.getOrgChartByDay(dto.organizationId, dto.range),
       this._analyticsRepository.getOrgActivityFeed(dto.organizationId, 20),
-      this._analyticsRepository.getOrgTopWallets(dto.organizationId, dto.period),
-      this._analyticsRepository.getOrgEventBreakdown(dto.organizationId, dto.period),
+      this._analyticsRepository.getOrgTopWallets(dto.organizationId, dto.range),
+      this._analyticsRepository.getOrgEventBreakdown(dto.organizationId, dto.range),
       this._tierRepository.existsForOrganization(dto.organizationId),
     ])
 
     // El resumen de tiers solo se calcula si la org usa upgrades — evita queries
     // extra a la mayoría de organizaciones sin niveles configurados.
     const tiers = hasTiers
-      ? await this._analyticsRepository.getOrgTierSummary(dto.organizationId, dto.period)
+      ? await this._analyticsRepository.getOrgTierSummary(dto.organizationId, dto.range)
       : null
 
     return { summary, chartByDay, recentActivity, topWallets, eventBreakdown, tiers }

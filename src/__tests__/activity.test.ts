@@ -4,10 +4,8 @@
 import { describe, it, expect, mock } from 'bun:test'
 import { encodeActivityCursor, decodeActivityCursor } from '../domain/analytics/activityCursor.js'
 import { describeActivity } from '../domain/analytics/activityDescription.js'
-import { activityToCsv, escapeCsvCell, describeActor } from '../application/analytics/activityCsv.js'
 import { ListActivityUseCase } from '../application/analytics/useCases/ListActivityUseCase.js'
-import { ExportActivityCsvUseCase } from '../application/analytics/useCases/ExportActivityCsvUseCase.js'
-import { ACTIVITY_EXPORT_MAX_ROWS, ACTIVITY_PAGE_SIZE_DEFAULT, ACTIVITY_PAGE_SIZE_MAX } from '../application/analytics/activityQuery.js'
+import { ACTIVITY_PAGE_SIZE_DEFAULT, ACTIVITY_PAGE_SIZE_MAX } from '../application/analytics/activityQuery.js'
 import type { ActivityEntry } from '../domain/analytics/entities/ActivityEntry.js'
 
 const entry = (over: Partial<ActivityEntry> = {}): ActivityEntry => ({
@@ -54,31 +52,11 @@ describe('describeActivity', () => {
   })
 })
 
-describe('activity CSV', () => {
-  it('neutralizes spreadsheet formulas and escapes quotes', () => {
-    expect(escapeCsvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
-    expect(escapeCsvCell('-$10.00')).toBe(`"'-$10.00"`)
-    expect(escapeCsvCell(null)).toBe('""')
-  })
-
-  it('writes a BOM, headers and one row per event in business time', () => {
-    const csv = activityToCsv([entry()])
-    expect(csv.startsWith('﻿"Fecha"')).toBe(true)
-    const [, row] = csv.trim().split('\r\n')
-    expect(row).toContain('"Sello agregado","5/8 sellos","María Serna","Café Café"')
-    expect(row).toContain('12:30') // 18:30 UTC → 12:30 en Ciudad de México
-    expect(describeActor({ kind: 'support', email: 's@tribo.me' })).toBe('Soporte Tribo (s@tribo.me)')
-  })
-})
-
-describe('ListActivityUseCase / ExportActivityCsvUseCase', () => {
-  function build(member = true, rows = 1) {
-    const repo = {
-      findPage: mock(async () => ({ items: [entry()], nextCursor: 'next' })),
-      findAll: mock(async (_o: string, _f: unknown, max: number) => Array.from({ length: Math.min(rows, max) }, (_, i) => entry({ id: `e${i}` }))),
-    }
+describe('ListActivityUseCase', () => {
+  function build(member = true) {
+    const repo = { findPage: mock(async () => ({ items: [entry()], nextCursor: 'next' })) }
     const org = { isMember: mock(async () => member) }
-    return { repo, list: new ListActivityUseCase(repo as never, org as never), exp: new ExportActivityCsvUseCase(repo as never, org as never) }
+    return { repo, list: new ListActivityUseCase(repo as never, org as never) }
   }
   const dto = { organizationId: 'org', adminId: 'a1', filters: {} }
 
@@ -94,13 +72,6 @@ describe('ListActivityUseCase / ExportActivityCsvUseCase', () => {
 
   it('rejects non-members', async () => {
     await expect(build(false).list.run(dto)).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(build(false).exp.run(dto)).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
-  it('flags a truncated export', async () => {
-    const small = await build(true, 3).exp.run(dto)
-    expect(small).toMatchObject({ rows: 3, truncated: false })
-    const big = await build(true, ACTIVITY_EXPORT_MAX_ROWS + 5).exp.run(dto)
-    expect(big).toMatchObject({ rows: ACTIVITY_EXPORT_MAX_ROWS, truncated: true })
-  })
 })

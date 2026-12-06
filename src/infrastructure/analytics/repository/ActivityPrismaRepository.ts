@@ -34,10 +34,6 @@ export class ActivityPrismaRepository implements ActivityRepository {
     }
   }
 
-  async findAll(organizationId: string, filters: ActivityFilters, maxRows: number): Promise<ActivityEntry[]> {
-    return this._hydrate(await this._selectKeys(organizationId, filters, null, maxRows))
-  }
-
   private async _selectKeys(
     organizationId: string,
     filters: ActivityFilters,

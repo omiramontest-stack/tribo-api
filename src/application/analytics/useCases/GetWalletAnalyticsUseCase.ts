@@ -3,12 +3,13 @@ import type { WalletRepository } from '../../../domain/wallet/repository/WalletR
 import type { WalletTierRepository } from '../../../domain/wallet/repository/WalletTierRepository.js'
 import type { OrganizationRepository } from '../../../domain/organization/repository/OrganizationRepository.js'
 import { AppError } from '../../common/AppError.js'
+import type { AnalyticsRange } from '../../../domain/analytics/AnalyticsRange.js'
 
 export interface GetWalletAnalyticsDto {
   walletId: string
   organizationId: string
   adminId: string
-  days: number
+  range: AnalyticsRange
 }
 
 export class GetWalletAnalyticsUseCase {
@@ -29,7 +30,7 @@ export class GetWalletAnalyticsUseCase {
 
     const [summary, chartByDay, insights, hasTiers] = await Promise.all([
       this._analyticsRepository.getWalletSummary(dto.walletId, dto.organizationId),
-      this._analyticsRepository.getWalletChartByDay(dto.walletId, dto.days),
+      this._analyticsRepository.getWalletChartByDay(dto.walletId, dto.range),
       this._analyticsRepository.getWalletInsights(dto.walletId),
       this._tierRepository.findByWalletId(dto.walletId).then(t => t.length > 0),
     ])

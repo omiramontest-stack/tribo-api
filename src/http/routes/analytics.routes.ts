@@ -3,12 +3,13 @@ import type { FastifyInstance } from 'fastify'
 import type { GetOrgAnalyticsUseCase } from '../../application/analytics/useCases/GetOrgAnalyticsUseCase.js'
 import type { GetWalletAnalyticsUseCase } from '../../application/analytics/useCases/GetWalletAnalyticsUseCase.js'
 import { authenticate, requireOrgContext } from '../middlewares/authenticate.js'
-import type { AnalyticsPeriod } from '../../domain/analytics/repository/AnalyticsRepository.js'
+import {
+  ANALYTICS_PRESET_DAYS, InvalidAnalyticsRangeError, customRange, presetRange,
+  type AnalyticsPreset, type AnalyticsRange,
+} from '../../domain/analytics/AnalyticsRange.js'
 import type { ListActivityUseCase } from '../../application/analytics/useCases/ListActivityUseCase.js'
-import type { ExportActivityCsvUseCase } from '../../application/analytics/useCases/ExportActivityCsvUseCase.js'
 import type { ActivityFilters } from '../../domain/analytics/entities/ActivityEntry.js'
 import { PASS_EVENT_TYPES } from '../../domain/analytics/entities/PassEvent.js'
-import { localDateKey } from '../../infrastructure/analytics/utils/tzDate.js'
 
 /** Longitud máxima del texto de búsqueda de cliente. */
 const ACTIVITY_SEARCH_MAX_LENGTH = 100
@@ -40,15 +41,39 @@ const activityListSchema = activityFiltersSchema.extend({
 function toActivityFilters(q: z.infer<typeof activityFiltersSchema>): ActivityFilters {
   return { types: q.types, walletId: q.walletId, search: q.q, from: q.from, to: q.to }
 }
-const periodSchema = z.enum(['7d', '30d', '90d', '1y']).default('30d')
 
-const periodToDays: Record<AnalyticsPeriod, number> = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 }
+const DEFAULT_PRESET: AnalyticsPreset = '30d'
+const PRESETS = Object.keys(ANALYTICS_PRESET_DAYS) as [AnalyticsPreset, ...AnalyticsPreset[]]
+
+/** `?period=7d` (preset) o `?from=AAAA-MM-DD&to=AAAA-MM-DD` (rango personalizado, inclusivo). */
+const rangeQuerySchema = z.object({
+  period: z.enum(PRESETS).optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+})
+
+type RangeResult = { range: AnalyticsRange } | { error: string }
+
+function parseRange(rawQuery: unknown): RangeResult {
+  const query = rangeQuerySchema.safeParse(rawQuery)
+  if (!query.success) return { error: 'Periodo inválido' }
+  const { period, from, to } = query.data
+  if (from || to) {
+    if (!from || !to) return { error: 'Indica fecha inicial y final' }
+    try {
+      return { range: customRange(from, to) }
+    } catch (e) {
+      if (e instanceof InvalidAnalyticsRangeError) return { error: e.message }
+      throw e
+    }
+  }
+  return { range: presetRange(period ?? DEFAULT_PRESET) }
+}
 
 export function analyticsRoutes(
   getOrgAnalytics: GetOrgAnalyticsUseCase,
   getWalletAnalytics: GetWalletAnalyticsUseCase,
   listActivity: ListActivityUseCase,
-  exportActivityCsv: ExportActivityCsvUseCase,
 ) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', authenticate)
@@ -58,13 +83,13 @@ export function analyticsRoutes(
       const { orgId } = request.params as { orgId: string }
       if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
 
-      const query = periodSchema.safeParse((request.query as { period?: string }).period)
-      const period = query.success ? query.data : '30d'
+      const parsed = parseRange(request.query)
+      if ('error' in parsed) return reply.code(400).send({ error: 'INVALID_RANGE', message: parsed.error })
 
       reply.send(await getOrgAnalytics.run({
         organizationId: orgId,
         adminId: request.admin.adminId,
-        period,
+        range: parsed.range,
       }))
     })
 
@@ -85,38 +110,18 @@ export function analyticsRoutes(
       }))
     })
 
-    // Exportación CSV con los mismos filtros.
-    app.get('/organizations/:orgId/analytics/activity/export', async (request, reply) => {
-      const { orgId } = request.params as { orgId: string }
-      if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
-
-      const query = activityFiltersSchema.safeParse(request.query)
-      if (!query.success) return reply.code(400).send({ error: 'Invalid input', details: query.error.flatten() })
-
-      const result = await exportActivityCsv.run({
-        organizationId: orgId,
-        adminId: request.admin.adminId,
-        filters: toActivityFilters(query.data),
-      })
-      reply
-        .header('Content-Type', 'text/csv; charset=utf-8')
-        .header('Content-Disposition', `attachment; filename="actividad-${localDateKey(new Date())}.csv"`)
-        .header('X-Export-Truncated', String(result.truncated))
-        .send(result.csv)
-    })
-
     app.get('/organizations/:orgId/wallets/:walletId/analytics', async (request, reply) => {
       const { orgId, walletId } = request.params as { orgId: string; walletId: string }
       if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
 
-      const query = periodSchema.safeParse((request.query as { period?: string }).period)
-      const period = query.success ? query.data : '30d'
+      const parsed = parseRange(request.query)
+      if ('error' in parsed) return reply.code(400).send({ error: 'INVALID_RANGE', message: parsed.error })
 
       reply.send(await getWalletAnalytics.run({
         walletId,
         organizationId: orgId,
         adminId: request.admin.adminId,
-        days: periodToDays[period],
+        range: parsed.range,
       }))
     })
   }
