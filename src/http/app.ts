@@ -120,6 +120,18 @@ import { billingRoutes } from './routes/billing.routes.js'
 import { createPlanGuard } from './middlewares/checkPlan.js'
 import { BrandingResolver } from '../application/branding/BrandingResolver.js'
 
+// Support mode
+import { SupportPrismaRepository } from '../infrastructure/support/repository/SupportPrismaRepository.js'
+import { GetSupportContextUseCase } from '../application/support/useCases/GetSupportContextUseCase.js'
+import { SearchCustomersUseCase } from '../application/support/useCases/SearchCustomersUseCase.js'
+import { StartSupportSessionUseCase } from '../application/support/useCases/StartSupportSessionUseCase.js'
+import { EndSupportSessionUseCase } from '../application/support/useCases/EndSupportSessionUseCase.js'
+import { ResolveSupportSessionUseCase } from '../application/support/useCases/ResolveSupportSessionUseCase.js'
+import { GetOrganizationSupportAccessUseCase } from '../application/support/useCases/GetOrganizationSupportAccessUseCase.js'
+import { UpdateOrganizationSupportAccessUseCase } from '../application/support/useCases/UpdateOrganizationSupportAccessUseCase.js'
+import { supportSessionPlugin } from './plugins/supportSession.js'
+import { supportRoutes } from './routes/support.routes.js'
+
 // Plugins & routes
 import cookiesPlugin from './plugins/cookies.js'
 import corsPlugin from './plugins/cors.js'
@@ -261,7 +273,22 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const buyCredits = new BuyCreditsUseCase(billingRepo, stripeService)
   const handleWebhook = new HandleStripeWebhookUseCase(billingRepo, stripeService)
 
+  // Support mode — el plugin debe registrarse antes que las rutas para que sus hooks apliquen a todas.
+  const supportRepo = new SupportPrismaRepository(prisma)
+  const resolveSupportSession = new ResolveSupportSessionUseCase(supportRepo)
+  await app.register(supportSessionPlugin({
+    resolveSession: (token) => resolveSupportSession.run(token),
+    recordAccess: (entry) => supportRepo.logAccess(entry),
+  }))
+  const getSupportContext = new GetSupportContextUseCase(supportRepo)
+  const searchCustomers = new SearchCustomersUseCase(supportRepo)
+  const startSupportSession = new StartSupportSessionUseCase(supportRepo, orgRepo)
+  const endSupportSession = new EndSupportSessionUseCase(supportRepo)
+  const getOrganizationSupportAccess = new GetOrganizationSupportAccessUseCase(supportRepo, orgRepo)
+  const updateOrganizationSupportAccess = new UpdateOrganizationSupportAccessUseCase(supportRepo, orgRepo)
+
   // Routes
+  app.register(supportRoutes(getSupportContext, searchCustomers, startSupportSession, endSupportSession, getOrganizationSupportAccess, updateOrganizationSupportAccess))
   app.register(authRoutes(loginUseCase, registerUseCase, googleAuthUseCase, onboardingUseCase, orgRepo, sendVerificationEmail, verifyEmail, requestEmailChange, confirmEmailChange, changePassword, requestPasswordReset, resetPassword, authRepo, createSessionCode, exchangeSessionCode))
   app.register(organizationRoutes(getMyOrganizations, getMembers, inviteUser, getInvitation, acceptInvitation, updateOrganization, updateMemberRole, removeMember, createOrganization))
   app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, walletRepo, planGuard))

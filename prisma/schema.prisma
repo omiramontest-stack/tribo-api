@@ -24,6 +24,66 @@ model Admin {
   deletedAt                       DateTime?
   memberships                     OrganizationMember[]
   sessionCodes                    SessionCode[]
+  platformStaff                   PlatformStaff?
+  supportSessionsAsStaff          SupportSession[]     @relation("SupportSessionStaff")
+  supportSessionsAsTarget         SupportSession[]     @relation("SupportSessionTarget")
+}
+
+// ─── Support mode ────────────────────────────────────────────────────────────
+
+enum StaffRole {
+  support
+  superadmin
+}
+
+enum SupportAccessMode {
+  read_only
+  full
+}
+
+/// Empleados de Tribo con acceso al modo soporte. Se revoca con revokedAt.
+model PlatformStaff {
+  adminId   String    @id
+  role      StaffRole @default(support)
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+  admin     Admin     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+}
+
+/// Sesión en la que un empleado ve la plataforma como un cliente.
+/// El token es opaco: solo se guarda su hash SHA-256.
+model SupportSession {
+  id             String            @id @default(cuid())
+  tokenHash      String            @unique
+  staffAdminId   String
+  targetAdminId  String
+  organizationId String
+  mode           SupportAccessMode @default(read_only)
+  reason         String
+  ip             String?
+  userAgent      String?
+  startedAt      DateTime          @default(now())
+  expiresAt      DateTime
+  endedAt        DateTime?
+  staff          Admin             @relation("SupportSessionStaff", fields: [staffAdminId], references: [id], onDelete: Cascade)
+  target         Admin             @relation("SupportSessionTarget", fields: [targetAdminId], references: [id], onDelete: Cascade)
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  auditLogs      SupportAuditLog[]
+
+  @@index([staffAdminId])
+  @@index([organizationId])
+}
+
+model SupportAuditLog {
+  id         String         @id @default(cuid())
+  sessionId  String
+  method     String
+  path       String
+  statusCode Int
+  createdAt  DateTime       @default(now())
+  session    SupportSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
 }
 
 model SessionCode {
@@ -50,6 +110,8 @@ model Organization {
   country                  String?
   phone                    String?
   whatsappMessageTemplate  String?
+  /// El cliente permite que el equipo de Tribo entre en modo soporte.
+  allowSupportAccess       Boolean              @default(true)
   createdAt                DateTime             @default(now())
   deletedAt                DateTime?
   members           OrganizationMember[]
@@ -60,6 +122,7 @@ model Organization {
   whatsappSession   WhatsAppSession?
   whatsappAuthCreds WhatsAppAuthCreds?
   whatsappAuthKeys  WhatsAppAuthKey[]
+  supportSessions   SupportSession[]
 }
 
 model WhatsAppSession {
@@ -255,6 +318,8 @@ model CashbackTransaction {
   description     String?
   createdAt       DateTime @default(now())
   createdBy       String?
+  /// Empleado de Tribo que lo creó durante una sesión de soporte.
+  actedByStaffId  String?
   pass            Pass     @relation(fields: [passId], references: [id], onDelete: Cascade)
 
   @@index([passId])
@@ -317,6 +382,8 @@ model Campaign {
   scheduledAt     DateTime?
   sentAt          DateTime?
   createdBy       String
+  /// Empleado de Tribo que la creó durante una sesión de soporte.
+  actedByStaffId  String?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
@@ -457,6 +524,8 @@ model PassEvent {
   tierLevel      Int?
   metadata       Json?
   createdBy      String?
+  /// Empleado de Tribo que lo generó durante una sesión de soporte.
+  actedByStaffId String?
   createdAt      DateTime      @default(now())
   pass           Pass          @relation(fields: [passId], references: [id], onDelete: Cascade)
 

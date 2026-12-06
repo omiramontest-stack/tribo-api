@@ -15,6 +15,22 @@ declare module 'fastify' {
 }
 
 export async function authenticate(request: FastifyRequest, reply: FastifyReply) {
+  // Modo soporte: la sesión (resuelta por el plugin supportSession) tiene prioridad
+  // sobre el token propio del empleado, que sigue viajando en el header/cookie.
+  if (request.support) {
+    const s = request.support
+    request.admin = {
+      adminId: s.targetAdminId,
+      email: s.targetEmail,
+      organizationId: s.organizationId,
+      emailVerified: s.targetEmailVerified,
+    }
+    return
+  }
+  if (request.supportSessionInvalid) {
+    return reply.code(401).send({ error: 'SUPPORT_SESSION_EXPIRED', message: 'Support session expired or ended' })
+  }
+
   const token =
     request.headers.authorization?.startsWith('Bearer ')
       ? request.headers.authorization.slice(7)

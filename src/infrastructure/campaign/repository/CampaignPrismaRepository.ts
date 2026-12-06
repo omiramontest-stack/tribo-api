@@ -7,6 +7,7 @@ import type { Segment } from '../../../domain/campaign/entities/Segment.js'
 import type { PaginationParams, PaginatedResult } from '../../../application/common/Pagination.js'
 import { paginate, toPaginatedResult } from '../../../application/common/Pagination.js'
 import { PassEventType } from '@prisma/client'
+import { getSupportActorId } from '../../support/supportActorContext.js'
 
 const SCAN_TYPES: PassEventType[] = [
   'stamp_added', 'stamp_redeemed',
@@ -71,6 +72,7 @@ export class CampaignPrismaRepository implements CampaignRepository {
         messageTemplate: campaign.messageTemplate,
         scheduledAt: campaign.scheduledAt ? new Date(campaign.scheduledAt) : null,
         createdBy: campaign.createdBy,
+        actedByStaffId: getSupportActorId(),
       },
     })
     return toCampaign(r)
