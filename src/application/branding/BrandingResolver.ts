@@ -1,7 +1,7 @@
 import type { PlatformBranding } from '../../domain/branding/PlatformBranding.js'
 import { buildBrandingUrl } from '../../domain/branding/PlatformBranding.js'
 
-const DEFAULT_BRANDING_URL = 'https://tribowallet.com'
+const DEFAULT_BRANDING_URL = 'https://tribowallet.me'
 const BRANDING_LABEL = 'Hecho con TriboWallet'
 
 /** Puerto mínimo del PlanGuard que necesita el resolver (ISP). */

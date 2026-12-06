@@ -19,6 +19,7 @@ import { AppError } from '../../common/AppError.js'
 import { sendPassUpdateNotification } from '../../../infrastructure/apple/ApnsService.js'
 import { updateGoogleWalletObject } from '../../../infrastructure/google/GoogleWalletService.js'
 import type { PassEventType } from '../../../domain/analytics/entities/PassEvent.js'
+import { extendExpiredPass, type ExpiryExtension } from '../../../domain/pass/passExpiry.js'
 
 function roundCents(value: number): number {
   return Math.round(value * 100) / 100
@@ -31,7 +32,12 @@ type ActionResult = {
   eventMetadata: Record<string, unknown>
 }
 
-export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, PassWithWallet> {
+export interface UpdatePassDataResult extends PassWithWallet {
+  /** Presente cuando la visita reactivó un pase caducado (el panel lo avisa al negocio). */
+  expiryExtended: ExpiryExtension | null
+}
+
+export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, UpdatePassDataResult> {
   constructor(
     private readonly _walletRepository: WalletRepository,
     private readonly _passRepository: PassRepository,
@@ -42,7 +48,7 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, PassWit
     private readonly _brandingResolver: BrandingResolver,
   ) {}
 
-  async run(dto: UpdatePassDataDto): Promise<PassWithWallet> {
+  async run(dto: UpdatePassDataDto): Promise<UpdatePassDataResult> {
     const pass = await this._passRepository.findByToken(dto.token)
     if (!pass) throw new AppError('PASS_NOT_FOUND', 'Pass not found', 404)
 
@@ -56,13 +62,22 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, PassWit
     const effectiveWallet = await this._effectiveWalletResolver.resolve(wallet, pass)
 
     const result = await this.resolveAction(pass, effectiveWallet, dto)
+
+    // La caducidad no es un impedimento: una visita sobre un pase de lealtad caducado
+    // lo reactiva con una vigencia nueva, y queda registrado en el evento.
+    const expiryExtended = extendExpiredPass(result.updatedData, effectiveWallet.rules)
+    if (expiryExtended) {
+      result.updatedData = { ...result.updatedData, expiresAt: expiryExtended.expiresAt } as PassData
+      result.eventMetadata = { ...result.eventMetadata, expiryExtended }
+    }
+
     pass.data = result.updatedData
     if (result.newStatus) pass.status = result.newStatus
 
     const updated = await this._passRepository.update(pass)
     await this.dispatchUpdates(updated, effectiveWallet, dto, result)
 
-    return { pass: updated, wallet: effectiveWallet }
+    return { pass: updated, wallet: effectiveWallet, expiryExtended }
   }
 
   private async validateAccess(wallet: Wallet, dto: UpdatePassDataDto): Promise<void> {
