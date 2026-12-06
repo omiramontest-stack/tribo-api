@@ -1,12 +1,12 @@
 import pino from 'pino'
 import makeWASocket, {
   DisconnectReason,
-  fetchLatestBaileysVersion,
   type WASocket,
 } from '@whiskeysockets/baileys'
 import { Boom } from '@hapi/boom'
 import type { PrismaClient } from '@prisma/client'
 import { useDbAuthState } from './dbAuthState.js'
+import { getWaVersion, invalidateWaVersion } from './waVersion.js'
 import { logger } from '../logger/logger.js'
 
 function maskPhone(phone: string): string {
@@ -34,21 +34,8 @@ function reconnectDelay(attempt: number): number {
   return Math.round(exp + jitter)
 }
 
-// Cache the WhatsApp Web version — it only changes when WhatsApp releases
-// an update. Re-fetching on every reconnect hits GitHub and wastes time.
-let _cachedVersion: [number, number, number] | null = null
-let _versionFetchedAt = 0
-const VERSION_TTL_MS = 60 * 60 * 1000 // 1 hour
-
-async function getWaVersion(): Promise<[number, number, number]> {
-  if (_cachedVersion && Date.now() - _versionFetchedAt < VERSION_TTL_MS) {
-    return _cachedVersion
-  }
-  const { version } = await fetchLatestBaileysVersion()
-  _cachedVersion = version as [number, number, number]
-  _versionFetchedAt = Date.now()
-  return _cachedVersion
-}
+/** WhatsApp rechaza la versión anunciada de WhatsApp Web (versión desactualizada). */
+const CONNECTION_FAILURE = 405
 
 interface SessionEntry {
   sock: WASocket
@@ -90,7 +77,7 @@ export class WhatsAppSessionManager {
     for (let i = 0; i < rows.length; i += CONCURRENCY) {
       await Promise.allSettled(
         rows.slice(i, i + CONCURRENCY).map(row =>
-          this._connect(row.organizationId).catch(err =>
+          this._connect(row.organizationId, 0).catch(err =>
             logger.error({ err, orgId: row.organizationId }, '[WhatsApp] restore failed'),
           ),
         ),
@@ -118,9 +105,8 @@ export class WhatsAppSessionManager {
   async connect(orgId: string): Promise<void> {
     const existing = this._sessions.get(orgId)
     if (existing && existing.status !== 'disconnected' && existing.status !== 'failed') return
-    // Reset reconnect counter on manual connect so the user can always retry.
-    if (existing) existing.reconnectAttempt = 0
-    await this._connect(orgId)
+    // Un connect manual siempre empieza de cero para que el usuario pueda reintentar.
+    await this._connect(orgId, 0)
   }
 
   async disconnect(orgId: string): Promise<void> {
@@ -159,7 +145,12 @@ export class WhatsAppSessionManager {
 
   // ── Internal ────────────────────────────────────────────────────────────────
 
-  private async _connect(orgId: string): Promise<void> {
+  /**
+   * @param reconnectAttempt intentos consecutivos fallidos. Se arrastra entre reconexiones
+   *   (cada una crea una entrada nueva); si se reiniciara en 0 el límite nunca se alcanzaría
+   *   y el bucle de "reconnecting" sería infinito.
+   */
+  private async _connect(orgId: string, reconnectAttempt: number): Promise<void> {
     const { state, saveCreds, flushAll } = await useDbAuthState(orgId, this._db)
     const version = await getWaVersion()
 
@@ -187,7 +178,7 @@ export class WhatsAppSessionManager {
       phone: null,
       lastSentAt: 0,
       qrTimer: null,
-      reconnectAttempt: 0,
+      reconnectAttempt,
       flushAll,
     }
     this._sessions.set(orgId, entry)
@@ -274,6 +265,9 @@ export class WhatsAppSessionManager {
         return
       }
 
+      // 405: WhatsApp rechazó la versión anunciada → re-consultarla en el próximo intento.
+      if (statusCode === CONNECTION_FAILURE) invalidateWaVersion()
+
       // Give up after MAX_RECONNECT_ATTEMPTS to prevent infinite key generation.
       if (entry.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
         entry.status = 'failed'
@@ -284,13 +278,14 @@ export class WhatsAppSessionManager {
       }
 
       entry.status = 'disconnected'
-      const delay = reconnectDelay(entry.reconnectAttempt++)
-      this._emit(orgId, 'reconnecting', { delayMs: delay, attempt: entry.reconnectAttempt })
-      logger.info({ orgId, attempt: entry.reconnectAttempt, delayMs: delay }, '[WhatsApp] scheduling reconnect')
+      const delay = reconnectDelay(entry.reconnectAttempt)
+      const nextAttempt = entry.reconnectAttempt + 1
+      this._emit(orgId, 'reconnecting', { delayMs: delay, attempt: nextAttempt })
+      logger.info({ orgId, attempt: nextAttempt, delayMs: delay, statusCode }, '[WhatsApp] scheduling reconnect')
 
       setTimeout(() => {
         if (this._sessions.get(orgId)?.status === 'disconnected') {
-          this._connect(orgId).catch(err =>
+          this._connect(orgId, nextAttempt).catch(err =>
             logger.error({ err, orgId }, '[WhatsApp] reconnect failed'),
           )
         }
