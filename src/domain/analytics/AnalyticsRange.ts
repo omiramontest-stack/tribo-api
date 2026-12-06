@@ -79,3 +79,50 @@ export function rangeDayKeys(range: AnalyticsRange): string[] {
 export function rangeDayCount(range: AnalyticsRange): number {
   return rangeDayKeys(range).length
 }
+
+// ── Granularidad del gráfico y periodo anterior ─────────────────────────────
+
+export type ChartGranularity = 'hour' | 'day' | 'week'
+
+/** Hasta este número de días el gráfico es diario; arriba se agrupa por semana. */
+export const MAX_DAILY_CHART_DAYS = 92
+const HOURS_PER_DAY = 24
+const DAYS_PER_WEEK = 7
+/** `getDay()` devuelve 0 para domingo; la semana del negocio empieza en lunes. */
+const SUNDAY = 0
+const MONDAY_OFFSET_FROM_SUNDAY = 6
+
+/** Un solo día → por hora; hasta ~3 meses → por día; más → por semana. */
+export function chartGranularity(range: AnalyticsRange): ChartGranularity {
+  const days = rangeDayCount(range)
+  if (days <= 1) return 'hour'
+  return days <= MAX_DAILY_CHART_DAYS ? 'day' : 'week'
+}
+
+function startOfWeek(date: Date): Date {
+  const back = date.getDay() === SUNDAY ? MONDAY_OFFSET_FROM_SUNDAY : date.getDay() - 1
+  return addDays(date, -back)
+}
+
+/**
+ * Claves de cada barra del gráfico, en el mismo formato que produce SQL:
+ * hora "AAAA-MM-DDTHH", día "AAAA-MM-DD", semana = lunes "AAAA-MM-DD".
+ */
+export function chartBucketKeys(range: AnalyticsRange, granularity: ChartGranularity): string[] {
+  if (granularity === 'day') return rangeDayKeys(range)
+  if (granularity === 'week') {
+    const keys: string[] = []
+    for (let week = startOfWeek(range.from); week < range.to; week = addDays(week, DAYS_PER_WEEK)) keys.push(toDateKey(week))
+    return keys
+  }
+  const keys: string[] = []
+  for (const day of rangeDayKeys(range)) {
+    for (let hour = 0; hour < HOURS_PER_DAY; hour++) keys.push(`${day}T${String(hour).padStart(2, '0')}`)
+  }
+  return keys
+}
+
+/** Periodo inmediatamente anterior con el mismo número de días (para comparar). */
+export function previousRange(range: AnalyticsRange): AnalyticsRange {
+  return { from: addDays(range.from, -rangeDayCount(range)), to: range.from }
+}

@@ -165,6 +165,8 @@ model OrganizationMember {
   organizationId String
   adminId        String
   role           MemberRole   @default(staff)
+  /// Secciones opcionales que este miembro agregó a su analítica (null = vista clásica).
+  analyticsLayout Json?
   createdAt      DateTime     @default(now())
   deletedAt      DateTime?
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

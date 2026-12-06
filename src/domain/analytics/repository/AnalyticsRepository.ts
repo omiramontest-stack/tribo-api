@@ -1,8 +1,14 @@
-import type { AnalyticsRange } from '../AnalyticsRange.js'
+import type { AnalyticsRange, ChartGranularity } from '../AnalyticsRange.js'
 
 export interface DayCount {
   date: string
   count: number
+}
+
+/** Serie del gráfico principal: `date` es "AAAA-MM-DDTHH" (hora), "AAAA-MM-DD" (día) o el lunes de la semana. */
+export interface AnalyticsChart {
+  granularity: ChartGranularity
+  points: DayCount[]
 }
 
 export interface ActivityFeedItem {
@@ -98,6 +104,8 @@ export interface OrgTierSummary {
 export interface AnalyticsRepository {
   getOrgSummary(organizationId: string, range: AnalyticsRange): Promise<OrgSummary>
   getOrgChartByDay(organizationId: string, range: AnalyticsRange): Promise<DayCount[]>
+  /** Escaneos con granularidad según el rango (hora/día/semana). */
+  getOrgChart(organizationId: string, range: AnalyticsRange): Promise<AnalyticsChart>
   getOrgActivityFeed(organizationId: string, limit: number): Promise<ActivityFeedItem[]>
   getOrgTopWallets(organizationId: string, range: AnalyticsRange): Promise<TopWallet[]>
   getOrgEventBreakdown(organizationId: string, range: AnalyticsRange): Promise<EventBreakdownItem[]>
