@@ -1,4 +1,4 @@
-export type AnalyticsPeriod = '7d' | '30d' | '90d' | '1y'
+import type { AnalyticsRange } from '../AnalyticsRange.js'
 
 export interface DayCount {
   date: string
@@ -96,15 +96,15 @@ export interface OrgTierSummary {
 }
 
 export interface AnalyticsRepository {
-  getOrgSummary(organizationId: string, period: AnalyticsPeriod): Promise<OrgSummary>
-  getOrgChartByDay(organizationId: string, period: AnalyticsPeriod): Promise<DayCount[]>
+  getOrgSummary(organizationId: string, range: AnalyticsRange): Promise<OrgSummary>
+  getOrgChartByDay(organizationId: string, range: AnalyticsRange): Promise<DayCount[]>
   getOrgActivityFeed(organizationId: string, limit: number): Promise<ActivityFeedItem[]>
-  getOrgTopWallets(organizationId: string, period: AnalyticsPeriod): Promise<TopWallet[]>
-  getOrgEventBreakdown(organizationId: string, period: AnalyticsPeriod): Promise<EventBreakdownItem[]>
+  getOrgTopWallets(organizationId: string, range: AnalyticsRange): Promise<TopWallet[]>
+  getOrgEventBreakdown(organizationId: string, range: AnalyticsRange): Promise<EventBreakdownItem[]>
   /** Resumen de tiers de la org. Solo relevante si hay upgrades configurados. */
-  getOrgTierSummary(organizationId: string, period: AnalyticsPeriod): Promise<OrgTierSummary>
+  getOrgTierSummary(organizationId: string, range: AnalyticsRange): Promise<OrgTierSummary>
   getWalletSummary(walletId: string, organizationId: string): Promise<WalletSummary>
-  getWalletChartByDay(walletId: string, days: number): Promise<DayCount[]>
+  getWalletChartByDay(walletId: string, range: AnalyticsRange): Promise<DayCount[]>
   getWalletInsights(walletId: string): Promise<WalletInsights>
   /** Métricas por nivel (tier). Solo relevante para wallets con upgrades configurados. */
   getWalletTierBreakdown(walletId: string): Promise<WalletTierBreakdown>

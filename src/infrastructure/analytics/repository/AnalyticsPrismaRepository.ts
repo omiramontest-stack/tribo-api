@@ -2,7 +2,6 @@ import type { PrismaClient } from '@prisma/client'
 import { PassEventType } from '@prisma/client'
 import type {
   AnalyticsRepository,
-  AnalyticsPeriod,
   OrgSummary,
   WalletSummary,
   DayCount,
@@ -14,37 +13,42 @@ import type {
   WalletTierBreakdown,
   OrgTierSummary,
 } from '../../../domain/analytics/repository/AnalyticsRepository.js'
-import { localDateKey, localDateKeyNDaysAgo } from '../utils/tzDate.js'
+import { localDateKey } from '../utils/tzDate.js'
+import { rangeDayKeys, type AnalyticsRange } from '../../../domain/analytics/AnalyticsRange.js'
 
 const SCAN_TYPES: PassEventType[] = ['stamp_added', 'stamp_redeemed', 'points_added', 'points_redeemed', 'cashback_added', 'cashback_redeemed', 'membership_renewed', 'daypass_scanned', 'bundle_used', 'giftcard_credited', 'giftcard_redeemed', 'coupon_redeemed']
 const REDEEM_TYPES: PassEventType[] = ['stamp_redeemed', 'points_redeemed', 'cashback_redeemed', 'bundle_used', 'giftcard_redeemed', 'coupon_redeemed']
 const INACTIVE_THRESHOLD_DAYS = 30
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
-function periodToDays(period: AnalyticsPeriod): number {
-  return { '7d': 7, '30d': 30, '90d': 90, '1y': 365 }[period]
-}
-
 function sinceDate(days: number): Date {
   return new Date(Date.now() - days * MS_PER_DAY)
 }
 
 const ACTIVE_PASS = { deletedAt: null } as const
+/** Ventana de la tendencia semanal de cada wallet (últimos 7 días vs. los 7 anteriores). */
+const TREND_WINDOW_DAYS = 7
+
+/** Rellena con 0 los días sin eventos para que el gráfico sea continuo. */
+function fillChartDays(range: AnalyticsRange, rows: { day: string; count: bigint }[]): DayCount[] {
+  const counts = new Map(rows.map(r => [r.day, Number(r.count)]))
+  return rangeDayKeys(range).map(date => ({ date, count: counts.get(date) ?? 0 }))
+}
 
 export class AnalyticsPrismaRepository implements AnalyticsRepository {
   constructor(private readonly _db: PrismaClient) {}
 
-  async getOrgSummary(organizationId: string, period: AnalyticsPeriod): Promise<OrgSummary> {
-    const since = sinceDate(periodToDays(period))
+  async getOrgSummary(organizationId: string, range: AnalyticsRange): Promise<OrgSummary> {
+    const inRange = { gte: range.from, lt: range.to }
 
     const [activeWallets, totalPasses, newPassesInPeriod, totalScans, totalRedemptions, activePassIds] = await Promise.all([
       this._db.wallet.count({ where: { organizationId, deletedAt: null } }),
       this._db.pass.count({ where: { wallet: { organizationId }, deletedAt: null } }),
-      this._db.pass.count({ where: { wallet: { organizationId }, deletedAt: null, createdAt: { gte: since } } }),
-      this._db.passEvent.count({ where: { organizationId, type: { in: SCAN_TYPES }, createdAt: { gte: since }, pass: ACTIVE_PASS } }),
+      this._db.pass.count({ where: { wallet: { organizationId }, deletedAt: null, createdAt: inRange } }),
+      this._db.passEvent.count({ where: { organizationId, type: { in: SCAN_TYPES }, createdAt: inRange, pass: ACTIVE_PASS } }),
       this._db.passEvent.count({ where: { organizationId, type: { in: REDEEM_TYPES }, pass: ACTIVE_PASS } }),
       this._db.passEvent.findMany({
-        where: { organizationId, type: { in: SCAN_TYPES }, createdAt: { gte: since }, pass: ACTIVE_PASS },
+        where: { organizationId, type: { in: SCAN_TYPES }, createdAt: inRange, pass: ACTIVE_PASS },
         select: { passId: true },
         distinct: ['passId'],
       }),
@@ -56,9 +60,7 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
     return { activeWallets, totalPasses, totalScans, totalRedemptions, retentionRate, newPassesInPeriod }
   }
 
-  async getOrgChartByDay(organizationId: string, period: AnalyticsPeriod): Promise<DayCount[]> {
-    const days = periodToDays(period)
-    const since = sinceDate(days)
+  async getOrgChartByDay(organizationId: string, range: AnalyticsRange): Promise<DayCount[]> {
     const tz = process.env.TZ ?? 'UTC'
 
     // GROUP BY en SQL: evita cargar todos los eventos en memoria del proceso.
@@ -69,21 +71,12 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
       FROM "PassEvent"
       WHERE "organizationId" = ${organizationId}
         AND "type"::text = ANY(${SCAN_TYPES}::text[])
-        AND "createdAt" >= ${since}
+        AND "createdAt" >= ${range.from} AND "createdAt" < ${range.to}
         AND EXISTS (SELECT 1 FROM "Pass" p WHERE p.id = "passId" AND p."deletedAt" IS NULL)
       GROUP BY day
       ORDER BY day ASC`
 
-    // Rellenar días sin eventos con 0 para que el gráfico sea continuo
-    const map = new Map<string, number>()
-    for (let i = days - 1; i >= 0; i--) {
-      map.set(localDateKeyNDaysAgo(i), 0)
-    }
-    for (const row of rows) {
-      map.set(row.day, Number(row.count))
-    }
-
-    return Array.from(map.entries()).map(([date, count]) => ({ date, count }))
+    return fillChartDays(range, rows)
   }
 
   async getOrgActivityFeed(organizationId: string, limit: number): Promise<ActivityFeedItem[]> {
@@ -107,11 +100,10 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
     }))
   }
 
-  async getOrgTopWallets(organizationId: string, period: AnalyticsPeriod): Promise<TopWallet[]> {
-    const days = periodToDays(period)
-    const since = sinceDate(days)
-    const since7d = sinceDate(7)
-    const since14d = sinceDate(14)
+  async getOrgTopWallets(organizationId: string, range: AnalyticsRange): Promise<TopWallet[]> {
+    // La tendencia compara siempre la última semana contra la anterior, sin importar el rango.
+    const since7d = sinceDate(TREND_WINDOW_DAYS)
+    const since14d = sinceDate(TREND_WINDOW_DAYS * 2)
 
     const [wallets, activeCountsByWallet, periodCounts, counts7d, counts14to7] = await Promise.all([
       this._db.wallet.findMany({
@@ -125,7 +117,7 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
       }),
       this._db.passEvent.groupBy({
         by: ['walletId'],
-        where: { organizationId, type: { in: SCAN_TYPES }, createdAt: { gte: since }, pass: ACTIVE_PASS },
+        where: { organizationId, type: { in: SCAN_TYPES }, createdAt: { gte: range.from, lt: range.to }, pass: ACTIVE_PASS },
         _count: true,
       }),
       this._db.passEvent.groupBy({
@@ -160,12 +152,10 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
       .sort((a, b) => b.totalScans - a.totalScans)
   }
 
-  async getOrgEventBreakdown(organizationId: string, period: AnalyticsPeriod): Promise<EventBreakdownItem[]> {
-    const since = sinceDate(periodToDays(period))
-
+  async getOrgEventBreakdown(organizationId: string, range: AnalyticsRange): Promise<EventBreakdownItem[]> {
     const rows = await this._db.passEvent.groupBy({
       by: ['type'],
-      where: { organizationId, createdAt: { gte: since }, pass: ACTIVE_PASS },
+      where: { organizationId, createdAt: { gte: range.from, lt: range.to }, pass: ACTIVE_PASS },
       _count: true,
       orderBy: { _count: { type: 'desc' } },
     })
@@ -178,9 +168,7 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
     }))
   }
 
-  async getOrgTierSummary(organizationId: string, period: AnalyticsPeriod): Promise<OrgTierSummary> {
-    const since = sinceDate(periodToDays(period))
-
+  async getOrgTierSummary(organizationId: string, range: AnalyticsRange): Promise<OrgTierSummary> {
     const [upgradedPassIds, upgradesInPeriod, distRows] = await Promise.all([
       this._db.passEvent.findMany({
         where: { organizationId, type: PassEventType.wallet_upgraded, pass: ACTIVE_PASS },
@@ -188,7 +176,7 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
         distinct: ['passId'],
       }),
       this._db.passEvent.count({
-        where: { organizationId, type: PassEventType.wallet_upgraded, createdAt: { gte: since }, pass: ACTIVE_PASS },
+        where: { organizationId, type: PassEventType.wallet_upgraded, createdAt: { gte: range.from, lt: range.to }, pass: ACTIVE_PASS },
       }),
       // Distribución por nivel agregada a través de todas las wallets de la org.
       this._db.$queryRaw<{ level: number; count: bigint }[]>`
@@ -237,8 +225,7 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
     return { totalIssued, activeCount, totalScans, totalRedemptions, redemptionRate, inactiveCount }
   }
 
-  async getWalletChartByDay(walletId: string, days: number): Promise<DayCount[]> {
-    const since = sinceDate(days)
+  async getWalletChartByDay(walletId: string, range: AnalyticsRange): Promise<DayCount[]> {
     const tz = process.env.TZ ?? 'UTC'
 
     const rows = await this._db.$queryRaw<{ day: string; count: bigint }[]>`
@@ -247,20 +234,12 @@ export class AnalyticsPrismaRepository implements AnalyticsRepository {
       FROM "PassEvent"
       WHERE "walletId" = ${walletId}
         AND "type"::text = ANY(${SCAN_TYPES}::text[])
-        AND "createdAt" >= ${since}
+        AND "createdAt" >= ${range.from} AND "createdAt" < ${range.to}
         AND EXISTS (SELECT 1 FROM "Pass" p WHERE p.id = "passId" AND p."deletedAt" IS NULL)
       GROUP BY day
       ORDER BY day ASC`
 
-    const map = new Map<string, number>()
-    for (let i = days - 1; i >= 0; i--) {
-      map.set(localDateKeyNDaysAgo(i), 0)
-    }
-    for (const row of rows) {
-      map.set(row.day, Number(row.count))
-    }
-
-    return Array.from(map.entries()).map(([date, count]) => ({ date, count }))
+    return fillChartDays(range, rows)
   }
 
   async getWalletInsights(walletId: string): Promise<WalletInsights> {
