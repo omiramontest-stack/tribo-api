@@ -2,6 +2,7 @@ import type { WalletRepository } from '../../../domain/wallet/repository/WalletR
 import type { WalletTierRepository } from '../../../domain/wallet/repository/WalletTierRepository.js'
 import type { PassRepository } from '../../../domain/pass/repository/PassRepository.js'
 import type { OrganizationRepository } from '../../../domain/organization/repository/OrganizationRepository.js'
+import type { GeofenceRepository } from '../../../domain/wallet/repository/GeofenceRepository.js'
 import type { Wallet } from '../../../domain/wallet/entities/Wallet.js'
 import type { WalletRules } from '../../../domain/wallet/entities/WalletRules.js'
 import type { WalletThemeOverrides } from '../../../domain/wallet/entities/WalletTheme.js'
@@ -12,7 +13,7 @@ import type { UseCase } from '../../common/UseCase.js'
 import { AppError } from '../../common/AppError.js'
 import { assertThemeContrast } from '../utils/assertThemeContrast.js'
 import { sendPassUpdateNotification } from '../../../infrastructure/apple/ApnsService.js'
-import { updateGoogleWalletObject } from '../../../infrastructure/google/GoogleWalletService.js'
+import { updateGoogleWalletClass, updateGoogleWalletObject } from '../../../infrastructure/google/GoogleWalletService.js'
 
 export interface UpdateWalletDto {
   id: string
@@ -35,6 +36,7 @@ export class UpdateWalletUseCase implements UseCase<UpdateWalletDto, Wallet> {
     private readonly _passRepository: PassRepository,
     private readonly _orgRepository: OrganizationRepository,
     private readonly _brandingResolver: BrandingResolver,
+    private readonly _geofenceRepository: GeofenceRepository,
   ) {}
 
   async run(dto: UpdateWalletDto): Promise<Wallet> {
@@ -71,25 +73,31 @@ export class UpdateWalletUseCase implements UseCase<UpdateWalletDto, Wallet> {
 
     // 5. Notificar dispositivos en background (fire-and-forget)
     //    No bloqueamos la respuesta de la API — si falla el push, no falla el update.
-    this._dispatchDeviceUpdates(saved).catch(() => { /* silenciado — ya logueado internamente */ })
+    this._dispatchDeviceUpdates(saved, affectsGoogleClass(existing, saved)).catch(() => { /* silenciado — ya logueado internamente */ })
 
     return saved
   }
 
-  private async _dispatchDeviceUpdates(wallet: Wallet): Promise<void> {
+  private async _dispatchDeviceUpdates(wallet: Wallet, refreshGoogleClass: boolean): Promise<void> {
     // Marcar passes como actualizados ANTES de notificar para que el endpoint Apple
     // /v1/devices/:deviceId/registrations filtre correctamente por passesUpdatedSince
     // y solo devuelva los passes de esta wallet, no los de otras wallets del dispositivo.
     await this._passRepository.touchAllByWalletId(wallet.id)
 
-    const [passes, pushTokens, tiers, branding] = await Promise.all([
+    const [passes, pushTokens, tiers, branding, geofences] = await Promise.all([
       this._passRepository.findAllByWalletId(wallet.id),
       this._passRepository.findAllPushTokensByWalletId(wallet.id),
       this._tierRepository.findByWalletId(wallet.id),
       this._brandingResolver.resolve(wallet.organizationId),
+      this._geofenceRepository.findActiveByWalletId(wallet.id),
     ])
 
     if (!passes.length) return
+
+    // Google: logo, nombre y color de fondo viven en la LoyaltyClass, no en cada objeto.
+    // Sin este PUT el cambio de logo nunca llega a Google Wallet. Solo se re-envía si
+    // cambió algo que vive en la clase, y con las geofences activas para no borrar sus locations.
+    if (refreshGoogleClass) await updateGoogleWalletClass(wallet, geofences)
 
     // Apple: un solo batch push — el iPhone llama al web service y descarga el .pkpass actualizado
     // Google: actualizar cada objeto individualmente, respetando el nivel de cada pase
@@ -99,4 +107,14 @@ export class UpdateWalletUseCase implements UseCase<UpdateWalletDto, Wallet> {
       ...passes.map(pass => updateGoogleWalletObject(toEffectiveWallet(wallet, tiers, passTierLevel(pass.data)), pass, branding)),
     ])
   }
+}
+
+/** Campos que se renderizan en la LoyaltyClass de Google (ver buildLoyaltyClass). */
+function affectsGoogleClass(before: Wallet, after: Wallet): boolean {
+  return before.logoUrl !== after.logoUrl ||
+    before.businessName !== after.businessName ||
+    before.primaryColor !== after.primaryColor ||
+    before.accentColor !== after.accentColor ||
+    before.businessRules !== after.businessRules ||
+    JSON.stringify(before.theme ?? null) !== JSON.stringify(after.theme ?? null)
 }

@@ -207,7 +207,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const getWallets = new GetWalletsUseCase(walletRepo, orgRepo)
   const getWalletById = new GetWalletByIdUseCase(walletRepo, orgRepo)
   const deleteWallet = new DeleteWalletUseCase(walletRepo, passRepo, orgRepo)
-  const updateWallet = new UpdateWalletUseCase(walletRepo, walletTierRepo, passRepo, orgRepo, brandingResolver)
+  const updateWallet = new UpdateWalletUseCase(walletRepo, walletTierRepo, passRepo, orgRepo, brandingResolver, geofenceRepo)
 
   // Geofence use cases
   const getGeofences = new GetGeofencesUseCase(geofenceRepo, walletRepo, orgRepo)
