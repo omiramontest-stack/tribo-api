@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_SOCIAL_HANDLE_LENGTH } from '../../domain/wallet/socialProfiles.js'
 import type { UpdateWalletSettingsUseCase } from '../../application/wallet/useCases/UpdateWalletSettingsUseCase.js'
 import {
   MAX_MONEY_AMOUNT, MAX_STAMPS_PER_SCAN, MIN_STAMPS_PER_SCAN, PURCHASE_AMOUNT_MODES,
@@ -35,6 +36,9 @@ export const STAMP_ICONS = [
   { id: 'icecream', label: 'Helado',       emoji: '🍦',  category: 'alimentos'  },
   { id: 'custom',   label: 'Personalizado', emoji: '🎨', category: 'custom'     },
 ] as const
+
+/** Usuario de una red social ("cafeluna", "@cafeluna") o la URL del perfil. */
+const socialHandleSchema = z.string().trim().max(MAX_SOCIAL_HANDLE_LENGTH).nullable().optional()
 
 const stampIconIds = STAMP_ICONS.map(i => i.id) as [StampIcon, ...StampIcon[]]
 
@@ -84,7 +88,9 @@ export const themeSchema = z.object({
     website: z.string().url().nullable().optional(),
     phone: z.string().nullable().optional(),
     address: z.string().nullable().optional(),
-    instagram: z.string().nullable().optional(),
+    instagram: socialHandleSchema,
+    facebook: socialHandleSchema,
+    tiktok: socialHandleSchema,
   }).optional(),
 })
 
