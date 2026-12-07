@@ -1,3 +1,4 @@
+import { socialProfileUrl, type SocialNetwork } from '../../../domain/wallet/socialProfiles.js'
 export type RecentTransaction = { label: string; value: string }
 
 export type PassField = {
@@ -25,18 +26,27 @@ export function businessRulesBackField(businessRules: string | null | undefined)
   return [{ key: 'business_rules', label: 'Términos y condiciones', value: businessRules }]
 }
 
-/** Datos de contacto del theme (web, teléfono, dirección, Instagram) como backFields. */
+/**
+ * Datos de contacto y redes del theme como backFields. Las redes se muestran como URL
+ * completa para que Apple Wallet las convierta en enlaces tocables.
+ */
 export function themeBackFields(back: {
   website: string | null
   phone: string | null
   address: string | null
   instagram: string | null
+  facebook?: string | null
+  tiktok?: string | null
 }): PassField[] {
+  const social = (network: SocialNetwork, handle: string | null | undefined) =>
+    handle ? socialProfileUrl(network, handle) : null
   const entries: [string, string, string | null][] = [
     ['contact_website', 'Sitio web', back.website],
     ['contact_phone', 'Teléfono', back.phone],
     ['contact_address', 'Dirección', back.address],
-    ['contact_instagram', 'Instagram', back.instagram],
+    ['contact_instagram', 'Instagram', social('instagram', back.instagram)],
+    ['contact_facebook', 'Facebook', social('facebook', back.facebook)],
+    ['contact_tiktok', 'TikTok', social('tiktok', back.tiktok)],
   ]
   return entries
     .filter((e): e is [string, string, string] => !!e[2]?.trim())

@@ -48,6 +48,8 @@ export interface WalletThemeBack {
   phone: string | null
   address: string | null
   instagram: string | null
+  facebook: string | null
+  tiktok: string | null
 }
 
 /** Theme totalmente resuelto — sin opcionales. Lo que consume el render. */
@@ -92,6 +94,7 @@ export function mergeThemeOverrides(
 }
 
 import { contrastRatio } from './colorContrast.js'
+import { normalizeSocialHandle } from '../socialProfiles.js'
 
 const DEFAULT_TEXT_COLOR = '#FFFFFF'
 
@@ -165,7 +168,9 @@ export function resolveWalletTheme(wallet: ThemeableWallet): WalletTheme {
       website: o.back?.website ?? null,
       phone: o.back?.phone ?? null,
       address: o.back?.address ?? null,
-      instagram: o.back?.instagram ?? null,
+      instagram: normalizeSocialHandle(o.back?.instagram),
+      facebook: normalizeSocialHandle(o.back?.facebook),
+      tiktok: normalizeSocialHandle(o.back?.tiktok),
     },
   }
 }

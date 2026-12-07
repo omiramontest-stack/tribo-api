@@ -16,11 +16,18 @@ export interface CreateOrgWithMemberAndSubscriptionParams {
   now: Date
 }
 
+export interface OrganizationMembership {
+  organization: Organization
+  role: MemberRole
+}
+
 export interface OrganizationRepository {
   save(org: Organization): Promise<Organization>
   update(id: string, data: { name?: string; industry?: string | null; country?: string | null; phone?: string | null; logoUrl?: string | null; whatsappMessageTemplate?: string | null }): Promise<Organization>
   findById(id: string): Promise<Organization | null>
   findByAdminId(adminId: string): Promise<Organization[]>
+  /** Negocios del usuario con su rol en cada uno (en orden de alta). */
+  findMembershipsByAdminId(adminId: string): Promise<OrganizationMembership[]>
   addMember(member: OrganizationMember): Promise<OrganizationMember>
   findMembers(organizationId: string): Promise<OrganizationMember[]>
   findMemberById(memberId: string): Promise<OrganizationMember | null>

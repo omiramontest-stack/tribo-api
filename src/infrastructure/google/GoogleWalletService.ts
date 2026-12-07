@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { GoogleAuth } from 'google-auth-library'
+import { socialProfileUrl } from '../../domain/wallet/socialProfiles.js'
 import jwt from 'jsonwebtoken'
 import { logger } from '../logger/logger.js'
 import type { Wallet } from '../../domain/wallet/entities/Wallet.js'
@@ -85,7 +86,9 @@ function buildLoyaltyClass(wallet: Wallet, geofences: Geofence[] = []) {
   const contactLinks = [
     theme.back.website ? { uri: theme.back.website, description: 'Sitio web', id: 'contact_website' } : null,
     theme.back.phone ? { uri: `tel:${theme.back.phone}`, description: 'Teléfono', id: 'contact_phone' } : null,
-    theme.back.instagram ? { uri: theme.back.instagram, description: 'Instagram', id: 'contact_instagram' } : null,
+    theme.back.instagram ? { uri: socialProfileUrl('instagram', theme.back.instagram), description: 'Instagram', id: 'contact_instagram' } : null,
+    theme.back.facebook ? { uri: socialProfileUrl('facebook', theme.back.facebook), description: 'Facebook', id: 'contact_facebook' } : null,
+    theme.back.tiktok ? { uri: socialProfileUrl('tiktok', theme.back.tiktok), description: 'TikTok', id: 'contact_tiktok' } : null,
   ].filter((l): l is { uri: string; description: string; id: string } => l !== null)
 
   return {

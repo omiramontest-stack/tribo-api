@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
-import type { OrganizationRepository, CreateOrgWithMemberAndSubscriptionParams } from '../../../domain/organization/repository/OrganizationRepository.js'
+import type { OrganizationRepository, OrganizationMembership, CreateOrgWithMemberAndSubscriptionParams } from '../../../domain/organization/repository/OrganizationRepository.js'
 import type { Organization } from '../../../domain/organization/entities/Organization.js'
 import type { OrganizationMember, MemberRole } from '../../../domain/organization/entities/OrganizationMember.js'
 
@@ -32,6 +32,15 @@ export class OrganizationPrismaRepository implements OrganizationRepository {
       orderBy: { createdAt: 'asc' },
     })
     return memberships.map(m => this._toOrg(m.organization))
+  }
+
+  async findMembershipsByAdminId(adminId: string): Promise<OrganizationMembership[]> {
+    const memberships = await this._db.organizationMember.findMany({
+      where: { adminId, deletedAt: null, organization: { deletedAt: null } },
+      include: { organization: true },
+      orderBy: { createdAt: 'asc' },
+    })
+    return memberships.map(m => ({ organization: this._toOrg(m.organization), role: m.role as MemberRole }))
   }
 
   async addMember(member: OrganizationMember): Promise<OrganizationMember> {
