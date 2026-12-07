@@ -1,3 +1,11 @@
+/**
+ * Radio de la notificación por ubicación. Solo dentro del establecimiento: máximo 20 m.
+ * Por debajo de ~10 m el GPS del teléfono no es lo bastante preciso para dispararla.
+ */
+export const GEOFENCE_MIN_RADIUS_METERS = 10
+export const GEOFENCE_MAX_RADIUS_METERS = 20
+export const GEOFENCE_DEFAULT_RADIUS_METERS = GEOFENCE_MAX_RADIUS_METERS
+
 /** Ventana horaria dentro de un día. days usa convención JS: 0=Dom, 1=Lun … 6=Sáb. */
 export interface GeofenceWindow {
   days: number[]
@@ -13,7 +21,7 @@ export interface Geofence {
   label: string
   latitude: number
   longitude: number
-  /** Metros. Apple Wallet usa ~100 m como mínimo efectivo. */
+  /** Metros, entre GEOFENCE_MIN_RADIUS_METERS y GEOFENCE_MAX_RADIUS_METERS. Se envía a Apple como `maxDistance`. */
   radiusMeters: number
   message: string
   /** Toggle manual. Si es false, la geofence nunca es activa independientemente del horario. */
