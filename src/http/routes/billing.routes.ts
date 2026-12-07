@@ -27,6 +27,7 @@ import type { CreateCheckoutSessionUseCase } from '../../application/billing/use
 import type { BuyCreditsUseCase } from '../../application/billing/useCases/BuyCreditsUseCase.js'
 import type { HandleStripeWebhookUseCase } from '../../application/billing/useCases/HandleStripeWebhookUseCase.js'
 import type { BillingRepository } from '../../domain/billing/repository/BillingRepository.js'
+import type { SharedPlanRepository } from '../../domain/billing/repository/SharedPlanRepository.js'
 import type { StripeService } from '../../infrastructure/billing/stripe/StripeService.js'
 
 const checkoutSchema = z.object({
@@ -48,7 +49,19 @@ export function billingRoutes(
   handleWebhook: HandleStripeWebhookUseCase,
   billingRepo: BillingRepository,
   stripeService: StripeService,
+  sharedPlanRepo: SharedPlanRepository,
 ) {
+  /** Un negocio incluido en el plan de otro no contrata ni administra su propio plan. */
+  async function isIncludedInSharedPlan(organizationId: string): Promise<boolean> {
+    const payerId = await sharedPlanRepo.findPayerOrganizationId(organizationId)
+    return payerId !== null && payerId !== organizationId
+  }
+  const INCLUDED_IN_SHARED_PLAN = {
+    error: 'INCLUDED_IN_SHARED_PLAN',
+    message: 'Este negocio está incluido en el plan de otro negocio. Administra el plan desde ese negocio.',
+  } as const
+  const CONFLICT_STATUS = 409
+
   return async (app: FastifyInstance) => {
     // Webhook en scope aislado para capturar raw body
     app.register(async (webhookScope) => {
@@ -87,6 +100,9 @@ export function billingRoutes(
         }
         const body = checkoutSchema.safeParse(request.body)
         if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
+        if (await isIncludedInSharedPlan(request.admin.organizationId!)) {
+          return reply.code(CONFLICT_STATUS).send(INCLUDED_IN_SHARED_PLAN)
+        }
         reply.send(await createCheckout.run({
           ...body.data,
           organizationId: request.admin.organizationId!,
@@ -112,6 +128,9 @@ export function billingRoutes(
         const returnUrl = rawReturnUrl && isAllowedRedirectUrl(rawReturnUrl)
           ? rawReturnUrl
           : process.env.FRONTEND_URL ?? '/'
+        if (await isIncludedInSharedPlan(request.admin.organizationId!)) {
+          return reply.code(CONFLICT_STATUS).send(INCLUDED_IN_SHARED_PLAN)
+        }
         const subscription = await billingRepo.findSubscriptionByOrg(request.admin.organizationId!)
         if (!subscription?.stripeCustomerId) {
           return reply.code(404).send({ error: 'NO_CUSTOMER', message: 'No Stripe customer found' })

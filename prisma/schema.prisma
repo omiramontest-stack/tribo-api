@@ -115,8 +115,12 @@ model Organization {
   whatsappMessageTemplate  String?
   /// El cliente permite que el equipo de Tribo entre en modo soporte.
   allowSupportAccess       Boolean              @default(true)
+  /// Plan compartido: negocio que paga el plan de este (null = paga el suyo propio).
+  billingOrganizationId    String?
   createdAt                DateTime             @default(now())
   deletedAt                DateTime?
+  billingOrganization      Organization?        @relation("SharedPlan", fields: [billingOrganizationId], references: [id], onDelete: SetNull)
+  includedOrganizations    Organization[]       @relation("SharedPlan")
   members           OrganizationMember[]
   wallets           Wallet[]
   invitations       Invitation[]
@@ -126,6 +130,8 @@ model Organization {
   whatsappAuthCreds WhatsAppAuthCreds?
   whatsappAuthKeys  WhatsAppAuthKey[]
   supportSessions   SupportSession[]
+
+  @@index([billingOrganizationId])
 }
 
 model WhatsAppSession {
@@ -445,6 +451,8 @@ model Plan {
   stripePriceId  String?
   maxWallets     Int
   maxPasses      Int?
+  /// Negocios que puede tener la cuenta con este plan (plan compartido).
+  maxOrganizations Int         @default(1)
   emailCampaigns      Boolean @default(false)
   smsCampaigns        Boolean @default(false)
   analyticsLevel      String  @default("none")

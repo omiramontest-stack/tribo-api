@@ -62,7 +62,11 @@ export function organizationRoutes(
       const body = createOrgSchema.safeParse(request.body)
       if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
 
-      const organization = await createOrganization.run({ adminId: request.admin.adminId, ...body.data })
+      const organization = await createOrganization.run({
+        adminId: request.admin.adminId,
+        activeOrganizationId: request.admin.organizationId ?? undefined,
+        ...body.data,
+      })
       reply.code(201).send({ organization })
     })
 

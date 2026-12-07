@@ -119,6 +119,8 @@ import { BillingPrismaRepository } from '../infrastructure/billing/repository/Bi
 import { StripeService } from '../infrastructure/billing/stripe/StripeService.js'
 import { CreateTrialUseCase } from '../application/billing/useCases/CreateTrialUseCase.js'
 import { GetBillingStatusUseCase } from '../application/billing/useCases/GetBillingStatusUseCase.js'
+import { GetSharedPlanUseCase } from '../application/billing/useCases/GetSharedPlanUseCase.js'
+import { SharedPlanPrismaRepository } from '../infrastructure/billing/repository/SharedPlanPrismaRepository.js'
 import { CreateCheckoutSessionUseCase } from '../application/billing/useCases/CreateCheckoutSessionUseCase.js'
 import { BuyCreditsUseCase } from '../application/billing/useCases/BuyCreditsUseCase.js'
 import { HandleStripeWebhookUseCase } from '../application/billing/useCases/HandleStripeWebhookUseCase.js'
@@ -185,7 +187,9 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const analyticsSectionsRepo = new AnalyticsSectionsPrismaRepository(prisma)
   const analyticsLayoutRepo = new AnalyticsLayoutPrismaRepository(prisma)
   const billingRepo = new BillingPrismaRepository(prisma)
-  const planGuard = createPlanGuard(billingRepo)
+  const sharedPlanRepo = new SharedPlanPrismaRepository(prisma)
+  const getSharedPlan = new GetSharedPlanUseCase(billingRepo, sharedPlanRepo)
+  const planGuard = createPlanGuard(billingRepo, sharedPlanRepo)
   const brandingResolver = new BrandingResolver(planGuard)
 
   const createTrial = new CreateTrialUseCase(billingRepo, orgRepo)
@@ -215,7 +219,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const updateOrganization = new UpdateOrganizationUseCase(orgRepo)
   const updateMemberRole = new UpdateMemberRoleUseCase(orgRepo)
   const removeMember = new RemoveMemberUseCase(orgRepo)
-  const createOrganization = new CreateOrganizationUseCase(orgRepo, billingRepo)
+  const createOrganization = new CreateOrganizationUseCase(orgRepo, billingRepo, sharedPlanRepo, getSharedPlan)
 
   // Wallet use cases
   const createWallet = new CreateWalletUseCase(walletRepo, orgRepo)
@@ -289,7 +293,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
 
   // Billing
   const stripeService = new StripeService()
-  const getBillingStatus = new GetBillingStatusUseCase(billingRepo)
+  const getBillingStatus = new GetBillingStatusUseCase(billingRepo, getSharedPlan)
   const createCheckout = new CreateCheckoutSessionUseCase(billingRepo, stripeService)
   const buyCredits = new BuyCreditsUseCase(billingRepo, stripeService)
   const handleWebhook = new HandleStripeWebhookUseCase(billingRepo, stripeService)
@@ -323,7 +327,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   app.register(appleRoutes(prisma, passRepo, walletRepo, geofenceRepo, validateDownloadToken, redeemDownloadToken, effectiveWalletResolver, brandingResolver))
   app.register(analyticsRoutes(getOrgAnalytics, getWalletAnalytics, listActivity, getAnalyticsSections, getAnalyticsLayout, saveAnalyticsLayout))
   app.register(campaignRoutes(createCampaign, previewAudience, scheduleCampaign, cancelCampaign, getCampaigns, getCampaignById, getCampaignStats, planGuard))
-  app.register(billingRoutes(getBillingStatus, createCheckout, buyCredits, handleWebhook, billingRepo, stripeService))
+  app.register(billingRoutes(getBillingStatus, createCheckout, buyCredits, handleWebhook, billingRepo, stripeService, sharedPlanRepo))
 
   // ── Health check ──────────────────────────────────────────────────────────
   // Usado por load balancers / Kubernetes para liveness y readiness probes.

@@ -10,6 +10,8 @@ export interface Plan {
   stripePriceId: string | null
   maxWallets: number
   maxPasses: number | null
+  /** Negocios que se pueden tener con este plan (uno paga y los demás se incluyen). */
+  maxOrganizations: number
   emailCampaigns: boolean
   smsCampaigns: boolean
   analyticsLevel: AnalyticsLevel

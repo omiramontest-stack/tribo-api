@@ -143,26 +143,8 @@ export class OrganizationPrismaRepository implements OrganizationRepository {
     return this._toOrg(orgRow)
   }
 
-  private _toOrg(row: {
-    id: string
-    name: string
-    logoUrl: string | null
-    industry: string | null
-    country: string | null
-    phone: string | null
-    whatsappMessageTemplate?: string | null
-    createdAt: Date
-  }): Organization {
-    return {
-      id: row.id,
-      name: row.name,
-      logoUrl: row.logoUrl,
-      industry: row.industry,
-      country: row.country,
-      phone: row.phone,
-      whatsappMessageTemplate: row.whatsappMessageTemplate ?? null,
-      createdAt: row.createdAt.toISOString(),
-    }
+  private _toOrg(row: OrganizationRow): Organization {
+    return toOrganization(row)
   }
 
   private _toMember(row: {
@@ -181,5 +163,31 @@ export class OrganizationPrismaRepository implements OrganizationRepository {
       email: row.email,
       createdAt: row.createdAt.toISOString(),
     }
+  }
+}
+
+export interface OrganizationRow {
+  id: string
+  name: string
+  logoUrl: string | null
+  industry: string | null
+  country: string | null
+  phone: string | null
+  whatsappMessageTemplate?: string | null
+  billingOrganizationId?: string | null
+  createdAt: Date
+}
+
+export function toOrganization(row: OrganizationRow): Organization {
+  return {
+    id: row.id,
+    name: row.name,
+    logoUrl: row.logoUrl,
+    industry: row.industry,
+    country: row.country,
+    phone: row.phone,
+    whatsappMessageTemplate: row.whatsappMessageTemplate ?? null,
+    billingOrganizationId: row.billingOrganizationId ?? null,
+    createdAt: row.createdAt.toISOString(),
   }
 }

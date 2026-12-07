@@ -1,8 +1,10 @@
 import type { BillingRepository } from '../../../domain/billing/repository/BillingRepository.js'
 import type { Plan } from '../../../domain/billing/entities/Plan.js'
 import type { Subscription } from '../../../domain/billing/entities/Subscription.js'
+import { GRACE_PERIOD_DAYS } from '../../../domain/billing/activePlan.js'
+import type { SharedPlanSummary } from '../../../domain/billing/sharedPlan.js'
+import type { GetSharedPlanUseCase } from './GetSharedPlanUseCase.js'
 
-const GRACE_PERIOD_DAYS = 5
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 export interface GracePeriod {
@@ -22,20 +24,28 @@ export interface BillingStatus {
   isActive: boolean
   gracePeriod: GracePeriod | null
   trialInfo: TrialInfo | null
+  /** Plan compartido: quién paga y qué negocios incluye. */
+  sharedPlan: SharedPlanSummary
 }
 
 export class GetBillingStatusUseCase {
-  constructor(private readonly _billingRepo: BillingRepository) {}
+  constructor(
+    private readonly _billingRepo: BillingRepository,
+    private readonly _getSharedPlan: GetSharedPlanUseCase,
+  ) {}
 
   async run(organizationId: string): Promise<BillingStatus> {
-    const subscription = await this._billingRepo.findSubscriptionByOrg(organizationId)
+    // Un negocio incluido en un plan compartido muestra la suscripción del que paga.
+    const sharedPlan = await this._getSharedPlan.run(organizationId)
+    const subscription = await this._billingRepo.findSubscriptionByOrg(sharedPlan.payerOrganizationId)
 
     if (!subscription) {
-      return { subscription: null, plan: null, smsCredits: 0, isActive: false, gracePeriod: null, trialInfo: null }
+      return { subscription: null, plan: null, smsCredits: 0, isActive: false, gracePeriod: null, trialInfo: null, sharedPlan }
     }
 
     const allPlans = await this._billingRepo.findAllActivePlans()
     const plan = allPlans.find(p => p.id === subscription.planId) ?? null
+    // Los créditos SMS son de cada negocio, no del plan.
     const smsCredits = await this._billingRepo.findSmsCreditsByOrg(organizationId)
     const isActive = subscription.status === 'active'
 
@@ -61,6 +71,6 @@ export class GetBillingStatusUseCase {
       }
     }
 
-    return { subscription, plan, smsCredits, isActive, gracePeriod, trialInfo }
+    return { subscription, plan, smsCredits, isActive, gracePeriod, trialInfo, sharedPlan }
   }
 }
