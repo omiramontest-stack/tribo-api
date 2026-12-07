@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { GEOFENCE_MAX_RADIUS_METERS, GEOFENCE_MIN_RADIUS_METERS } from '../../domain/wallet/entities/Geofence.js'
 import type { FastifyInstance } from 'fastify'
 import type { GetGeofencesUseCase } from '../../application/wallet/useCases/GetGeofencesUseCase.js'
 import type { CreateGeofenceUseCase } from '../../application/wallet/useCases/CreateGeofenceUseCase.js'
@@ -16,7 +17,7 @@ const createSchema = z.object({
   label: z.string().min(1).max(100),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  radiusMeters: z.number().int().min(10).max(100).optional(),
+  radiusMeters: z.number().int().min(GEOFENCE_MIN_RADIUS_METERS).max(GEOFENCE_MAX_RADIUS_METERS).optional(),
   message: z.string().min(1).max(200),
   scheduleEnabled: z.boolean().optional(),
   schedule: z.array(scheduleWindowSchema).max(10).optional(),
@@ -27,7 +28,7 @@ const updateSchema = z.object({
   label: z.string().min(1).max(100).optional(),
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
-  radiusMeters: z.number().int().min(10).max(100).optional(),
+  radiusMeters: z.number().int().min(GEOFENCE_MIN_RADIUS_METERS).max(GEOFENCE_MAX_RADIUS_METERS).optional(),
   message: z.string().min(1).max(200).optional(),
   isActive: z.boolean().optional(),
   scheduleEnabled: z.boolean().optional(),

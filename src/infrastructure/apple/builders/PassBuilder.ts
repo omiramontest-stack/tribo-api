@@ -1,4 +1,5 @@
 import type { Wallet } from '../../../domain/wallet/entities/Wallet.js'
+import { GEOFENCE_MAX_RADIUS_METERS, GEOFENCE_MIN_RADIUS_METERS } from '../../../domain/wallet/entities/Geofence.js'
 import type { Pass } from '../../../domain/pass/entities/Pass.js'
 import type { Geofence } from '../../../domain/wallet/entities/Geofence.js'
 import type { RecentTransaction } from '../utils/passFieldUtils.js'
@@ -29,6 +30,7 @@ export function buildBasePassJson(wallet: Wallet, pass: Pass, geofences: Geofenc
     longitude: g.longitude,
     relevantText: g.message,
   }))
+  const maxDistance = locationMaxDistance(activeGeofences)
 
   // Theme resuelto: sin overrides equivale a fondo = primaryColor y texto/label
   // blanco (comportamiento histórico). El negocio puede sobreescribir cada color.
@@ -55,7 +57,20 @@ export function buildBasePassJson(wallet: Wallet, pass: Pass, geofences: Geofenc
       },
     ],
     ...(locations.length > 0 && { locations }),
+    ...(maxDistance !== null && { maxDistance }),
   }
+}
+
+/**
+ * `maxDistance` de Apple Wallet: distancia máxima (m) a una location para mostrar la
+ * notificación. Apple usa el menor entre este valor y su distancia por defecto, así que
+ * así se garantiza que solo aparezca dentro del establecimiento. Es uno por pase: se toma
+ * el radio más amplio de las ubicaciones activas, sin pasar del máximo permitido.
+ */
+export function locationMaxDistance(activeGeofences: Pick<Geofence, 'radiusMeters'>[]): number | null {
+  if (!activeGeofences.length) return null
+  const widest = Math.max(...activeGeofences.map(g => g.radiusMeters))
+  return Math.min(GEOFENCE_MAX_RADIUS_METERS, Math.max(GEOFENCE_MIN_RADIUS_METERS, widest))
 }
 
 export interface PassBuilder {

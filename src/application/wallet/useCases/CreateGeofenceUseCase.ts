@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import { GEOFENCE_DEFAULT_RADIUS_METERS } from '../../../domain/wallet/entities/Geofence.js'
 import type { GeofenceRepository } from '../../../domain/wallet/repository/GeofenceRepository.js'
 import type { WalletRepository } from '../../../domain/wallet/repository/WalletRepository.js'
 import type { OrganizationRepository } from '../../../domain/organization/repository/OrganizationRepository.js'
@@ -46,7 +47,7 @@ export class CreateGeofenceUseCase implements UseCase<CreateGeofenceDto, Geofenc
       label: dto.label,
       latitude: dto.latitude,
       longitude: dto.longitude,
-      radiusMeters: dto.radiusMeters ?? 100,
+      radiusMeters: dto.radiusMeters ?? GEOFENCE_DEFAULT_RADIUS_METERS,
       message: dto.message,
       isActive: true,
       scheduleEnabled: dto.scheduleEnabled ?? false,

@@ -242,7 +242,7 @@ model Geofence {
   label        String
   latitude     Float
   longitude    Float
-  radiusMeters Int      @default(100)
+  radiusMeters Int      @default(20)
   message         String
   isActive        Boolean  @default(true)
   scheduleEnabled Boolean  @default(false)
