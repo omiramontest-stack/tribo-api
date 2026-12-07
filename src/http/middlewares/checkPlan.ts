@@ -1,4 +1,6 @@
 import type { FastifyRequest, FastifyReply } from 'fastify'
+import type { SharedPlanRepository } from '../../domain/billing/repository/SharedPlanRepository.js'
+import { resolveActivePlan } from '../../domain/billing/activePlan.js'
 import type { BillingRepository } from '../../domain/billing/repository/BillingRepository.js'
 import type { Plan } from '../../domain/billing/entities/Plan.js'
 
@@ -13,8 +15,6 @@ function planAllows(plan: Plan, feature: PlanFeature): boolean {
   }
 }
 
-const GRACE_PERIOD_DAYS = 5
-const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /** Cache en-proceso con TTL de 60s para el plan activo por organización.
  *  Evita 2 queries a DB en cada endpoint protegido.
@@ -34,42 +34,27 @@ function setCachedPlan(orgId: string, plan: Plan | null): void {
   planCache.set(orgId, { plan, expiresAt: Date.now() + PLAN_CACHE_TTL_MS })
 }
 
-/** Invalida el cache de plan para una organización (llamar desde el webhook de Stripe). */
-export function invalidatePlanCache(orgId: string): void {
-  planCache.delete(orgId)
+/**
+ * Invalida el cache de plan (llamar desde el webhook de Stripe). Se limpia completo:
+ * con el plan compartido, un cambio en el negocio que paga afecta a todos sus incluidos,
+ * y el cache es pequeño y de vida corta.
+ */
+export function invalidatePlanCache(_orgId?: string): void {
+  planCache.clear()
 }
 
-export function createPlanGuard(billingRepo: BillingRepository) {
+export function createPlanGuard(billingRepo: BillingRepository, sharedPlanRepo: SharedPlanRepository) {
   async function getActivePlan(organizationId: string): Promise<Plan | null> {
     const cached = getCachedPlan(organizationId)
     if (cached !== undefined) return cached
 
-    const subscription = await billingRepo.findSubscriptionByOrg(organizationId)
-    if (!subscription) { setCachedPlan(organizationId, null); return null }
-
-    const plans = await billingRepo.findAllActivePlans()
-    const now = new Date()
-
-    let result: Plan | null = null
-
-    if (subscription.status === 'active') {
-      result = plans.find(p => p.id === subscription.planId) ?? null
-    } else if (subscription.status === 'trialing') {
-      const trialValid = subscription.trialEndsAt != null && new Date(subscription.trialEndsAt) > now
-      result = trialValid ? (plans.find(p => p.id === subscription.planId) ?? null) : null
-    } else if (subscription.status === 'cancelled' || subscription.status === 'past_due') {
-      if (subscription.cancelledAt) {
-        const daysSinceCancelled = (now.getTime() - new Date(subscription.cancelledAt).getTime()) / MS_PER_DAY
-        if (daysSinceCancelled <= GRACE_PERIOD_DAYS) {
-          result = plans.find(p => p.id === subscription.planId) ?? null
-        } else {
-          result = plans.find(p => p.slug === 'trial') ?? null
-        }
-      } else {
-        // past_due sin cancelledAt: mantener el plan durante la gracia implícita
-        result = plans.find(p => p.id === subscription.planId) ?? null
-      }
-    }
+    // Plan compartido: un negocio incluido usa la suscripción del negocio que paga.
+    const payerId = await sharedPlanRepo.findPayerOrganizationId(organizationId) ?? organizationId
+    const [subscription, plans] = await Promise.all([
+      billingRepo.findSubscriptionByOrg(payerId),
+      billingRepo.findAllActivePlans(),
+    ])
+    const result = resolveActivePlan(subscription, plans)
 
     setCachedPlan(organizationId, result)
     return result

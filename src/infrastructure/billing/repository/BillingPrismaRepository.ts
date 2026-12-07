@@ -14,6 +14,7 @@ function toPlan(r: Awaited<ReturnType<PrismaClient['plan']['findUniqueOrThrow']>
     stripePriceId: r.stripePriceId,
     maxWallets: r.maxWallets,
     maxPasses: r.maxPasses,
+    maxOrganizations: r.maxOrganizations,
     emailCampaigns: r.emailCampaigns,
     smsCampaigns: r.smsCampaigns,
     analyticsLevel: r.analyticsLevel as AnalyticsLevel,

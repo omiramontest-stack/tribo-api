@@ -17,6 +17,7 @@ import type { BillingRepository } from '../domain/billing/repository/BillingRepo
 import type { Plan } from '../domain/billing/entities/Plan.js'
 import type { Subscription } from '../domain/billing/entities/Subscription.js'
 import { createPlanGuard, invalidatePlanCache } from '../http/middlewares/checkPlan.js'
+import type { SharedPlanRepository } from '../domain/billing/repository/SharedPlanRepository.js'
 
 const BASE_PLAN: Plan = {
   id: 'plan-base',
@@ -27,6 +28,7 @@ const BASE_PLAN: Plan = {
   stripePriceId: 'price_base',
   maxWallets: 10,
   maxPasses: 5000,
+  maxOrganizations: 2,
   emailCampaigns: true,
   smsCampaigns: true,
   analyticsLevel: 'basic',
@@ -67,6 +69,13 @@ function makeSub(overrides: Partial<Subscription> = {}): Subscription {
   }
 }
 
+/** Cada negocio paga su propio plan (sin plan compartido). */
+const SELF_PAYING: SharedPlanRepository = {
+  findPayerOrganizationId: async (organizationId: string) => organizationId,
+  findPlanOrganizations: async () => [],
+  createIncludedOrganization: async () => { throw new Error('not used') },
+}
+
 function makeRepo(overrides: Partial<BillingRepository> = {}): BillingRepository {
   return {
     findSubscriptionByOrg: mock(async () => null),
@@ -78,7 +87,7 @@ function makeRepo(overrides: Partial<BillingRepository> = {}): BillingRepository
 // Helper: call getActivePlan via the checkWalletLimit helper (which internally calls getActivePlan)
 async function getActivePlan(repo: BillingRepository, orgId: string): Promise<Plan | null> {
   // Use checkWalletLimit with count=0 to probe active plan without rejecting
-  const guard = createPlanGuard(repo)
+  const guard = createPlanGuard(repo, SELF_PAYING)
   const { allowed, max } = await guard.checkWalletLimit(orgId, 0)
   if (!allowed && max === 0) return null
   // get the plan directly via checkFeatureAllowed
@@ -102,7 +111,7 @@ describe('Plan guard — getActivePlan logic', () => {
     const repo = makeRepo({
       findSubscriptionByOrg: mock(async () => makeSub({ status: 'active' })),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     const { allowed } = await guard.checkWalletLimit('org-1', 0)
     expect(allowed).toBe(true)
   })
@@ -114,7 +123,7 @@ describe('Plan guard — getActivePlan logic', () => {
         trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString(),
       })),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     const { allowed } = await guard.checkWalletLimit('org-1', 0)
     expect(allowed).toBe(true)
   })
@@ -126,7 +135,7 @@ describe('Plan guard — getActivePlan logic', () => {
         trialEndsAt: new Date(Date.now() - 1000).toISOString(),
       })),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     const { allowed, max } = await guard.checkWalletLimit('org-1', 0)
     expect(allowed).toBe(false)
     expect(max).toBe(0)
@@ -139,7 +148,7 @@ describe('Plan guard — getActivePlan logic', () => {
         cancelledAt: new Date(Date.now() - 2 * 86400000).toISOString(), // 2 days ago
       })),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     const { allowed } = await guard.checkWalletLimit('org-1', 0)
     expect(allowed).toBe(true)
   })
@@ -151,7 +160,7 @@ describe('Plan guard — getActivePlan logic', () => {
         cancelledAt: new Date(Date.now() - 10 * 86400000).toISOString(), // 10 days ago
       })),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     // Trial plan has maxWallets=1, so limit check with count=0 should be allowed
     const { allowed, max } = await guard.checkWalletLimit('org-1', 0)
     expect(allowed).toBe(true)
@@ -165,7 +174,7 @@ describe('Plan guard — getActivePlan logic', () => {
         cancelledAt: null,
       })),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     const { allowed } = await guard.checkWalletLimit('org-1', 0)
     expect(allowed).toBe(true)
   })
@@ -174,7 +183,7 @@ describe('Plan guard — getActivePlan logic', () => {
     const repo = makeRepo({
       findSubscriptionByOrg: mock(async () => null),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     const { allowed, max } = await guard.checkWalletLimit('org-1', 0)
     expect(allowed).toBe(false)
     expect(max).toBe(0)
@@ -183,7 +192,7 @@ describe('Plan guard — getActivePlan logic', () => {
   it('does not hit the DB on second call within TTL (cache hit)', async () => {
     const findSub = mock(async () => makeSub({ status: 'active' }))
     const repo = makeRepo({ findSubscriptionByOrg: findSub })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
 
     await guard.checkWalletLimit('org-cache', 0)
     await guard.checkWalletLimit('org-cache', 1)
@@ -195,7 +204,7 @@ describe('Plan guard — getActivePlan logic', () => {
   it('cache is invalidated after invalidatePlanCache()', async () => {
     const findSub = mock(async () => makeSub({ status: 'active' }))
     const repo = makeRepo({ findSubscriptionByOrg: findSub })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
 
     await guard.checkWalletLimit('org-cache', 0)
     invalidatePlanCache('org-cache')
@@ -212,7 +221,7 @@ describe('Plan guard — feature gating', () => {
     const repo = makeRepo({
       findSubscriptionByOrg: mock(async () => makeSub({ status: 'active' })),
     })
-    const guard = createPlanGuard(repo)
+    const guard = createPlanGuard(repo, SELF_PAYING)
     const allowed = await guard.checkFeatureAllowed('org-feat', 'emailCampaigns')
     expect(allowed).toBe(true)
   })
@@ -222,7 +231,7 @@ describe('Plan guard — feature gating', () => {
       findSubscriptionByOrg: mock(async () => makeSub({ status: 'active', planId: 'plan-trial' })),
       findAllActivePlans: mock(async () => [{ ...TRIAL_PLAN, smsCampaigns: false }]),
     })
-    const guard = createPlanGuard(noSmsRepo)
+    const guard = createPlanGuard(noSmsRepo, SELF_PAYING)
     const allowed = await guard.checkFeatureAllowed('org-feat', 'smsCampaigns')
     expect(allowed).toBe(false)
   })
