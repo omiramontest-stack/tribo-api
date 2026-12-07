@@ -1,4 +1,7 @@
 import Fastify from 'fastify'
+import { onboardingRoutes } from './routes/onboarding.routes.js'
+import { GetOnboardingProgressUseCase } from '../application/onboarding/useCases/GetOnboardingProgressUseCase.js'
+import { OnboardingPrismaRepository } from '../infrastructure/onboarding/OnboardingPrismaRepository.js'
 import { UpdateWalletSettingsUseCase } from '../application/wallet/useCases/UpdateWalletSettingsUseCase.js'
 import type { FastifyInstance } from 'fastify'
 import { prisma } from '../infrastructure/database/prisma.js'
@@ -308,6 +311,8 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   // Routes
   app.register(supportRoutes(getSupportContext, searchCustomers, startSupportSession, endSupportSession, getOrganizationSupportAccess, updateOrganizationSupportAccess))
   app.register(authRoutes(loginUseCase, registerUseCase, googleAuthUseCase, onboardingUseCase, orgRepo, sendVerificationEmail, verifyEmail, requestEmailChange, confirmEmailChange, changePassword, requestPasswordReset, resetPassword, authRepo, createSessionCode, exchangeSessionCode))
+  const getOnboardingProgress = new GetOnboardingProgressUseCase(new OnboardingPrismaRepository(prisma), orgRepo)
+  app.register(onboardingRoutes(getOnboardingProgress))
   app.register(organizationRoutes(getMyOrganizations, getMembers, inviteUser, getInvitation, acceptInvitation, updateOrganization, updateMemberRole, removeMember, createOrganization))
   const updateWalletSettings = new UpdateWalletSettingsUseCase(walletRepo, orgRepo)
   app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, walletRepo, planGuard, updateWalletSettings))
