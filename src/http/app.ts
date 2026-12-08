@@ -125,7 +125,7 @@ import { CreateCheckoutSessionUseCase } from '../application/billing/useCases/Cr
 import { BuyCreditsUseCase } from '../application/billing/useCases/BuyCreditsUseCase.js'
 import { HandleStripeWebhookUseCase } from '../application/billing/useCases/HandleStripeWebhookUseCase.js'
 import { billingRoutes } from './routes/billing.routes.js'
-import { createPlanGuard } from './middlewares/checkPlan.js'
+import { createPlanGuard, invalidatePlanCache } from './middlewares/checkPlan.js'
 import { BrandingResolver } from '../application/branding/BrandingResolver.js'
 
 // Support mode
@@ -148,6 +148,14 @@ import securityPlugin from './plugins/security.js'
 import traceIdPlugin from './plugins/traceId.js'
 import { authRoutes } from './routes/auth.routes.js'
 import { organizationRoutes } from './routes/organization.routes.js'
+import { OrganizationArchivePrismaRepository } from '../infrastructure/organization/repository/OrganizationArchivePrismaRepository.js'
+import { WhatsAppMessagingGateway } from '../infrastructure/whatsapp/WhatsAppMessagingGateway.js'
+import { ArchiveOrganizationUseCase } from '../application/organization/useCases/ArchiveOrganizationUseCase.js'
+import { RestoreOrganizationUseCase } from '../application/organization/useCases/RestoreOrganizationUseCase.js'
+import { GetArchivedOrganizationsUseCase } from '../application/organization/useCases/GetArchivedOrganizationsUseCase.js'
+import { VoidArchivedOrganizationPassesUseCase } from '../application/organization/useCases/VoidArchivedOrganizationPassesUseCase.js'
+import { WalletPassVoidingGateway } from '../infrastructure/organization/WalletPassVoidingGateway.js'
+import { ArchivedPassesWorker } from '../infrastructure/organization/worker/ArchivedPassesWorker.js'
 import { walletRoutes } from './routes/wallet.routes.js'
 import { geofenceRoutes } from './routes/geofence.routes.js'
 import { walletTierRoutes } from './routes/walletTier.routes.js'
@@ -161,7 +169,7 @@ import { GetAnalyticsLayoutUseCase, SaveAnalyticsLayoutUseCase } from '../applic
 import { AnalyticsSectionsPrismaRepository } from '../infrastructure/analytics/repository/AnalyticsSectionsPrismaRepository.js'
 import { AnalyticsLayoutPrismaRepository } from '../infrastructure/analytics/repository/AnalyticsLayoutPrismaRepository.js'
 
-export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorker; whatsappManager: WhatsAppSessionManager; whatsappCleanup: WhatsAppCleanupWorker }> {
+export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorker; whatsappManager: WhatsAppSessionManager; whatsappCleanup: WhatsAppCleanupWorker; archivedPassesWorker: ArchivedPassesWorker }> {
   const app = Fastify({ logger: true })
 
   await app.register(securityPlugin)
@@ -179,6 +187,9 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const passDownloadTokenRepo = new PassDownloadTokenPrismaRepository(prisma)
   const authRepo = new AuthPrismaRepository(prisma)
   const orgRepo = new OrganizationPrismaRepository(prisma)
+  const orgArchiveRepo = new OrganizationArchivePrismaRepository(prisma)
+  // Todas las rutas consultan si el negocio sigue activo (ver requireOrgContext).
+  app.decorate('organizationStatus', orgArchiveRepo)
   const invitationRepo = new InvitationPrismaRepository(prisma)
   const cashbackTransactionRepo = new CashbackTransactionPrismaRepository(prisma)
   const passEventRepo = new PassEventPrismaRepository(prisma)
@@ -298,6 +309,16 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const buyCredits = new BuyCreditsUseCase(billingRepo, stripeService)
   const handleWebhook = new HandleStripeWebhookUseCase(billingRepo, stripeService)
 
+  // Archivar / restaurar negocios
+  const archiveOrganization = new ArchiveOrganizationUseCase(
+    orgRepo, orgArchiveRepo, sharedPlanRepo, billingRepo, stripeService,
+    new WhatsAppMessagingGateway(whatsappManager), invalidatePlanCache,
+  )
+  const restoreOrganization = new RestoreOrganizationUseCase(orgArchiveRepo, billingRepo, getSharedPlan, stripeService, invalidatePlanCache)
+  const getArchivedOrganizations = new GetArchivedOrganizationsUseCase(orgArchiveRepo)
+  const voidArchivedPasses = new VoidArchivedOrganizationPassesUseCase(orgArchiveRepo, new WalletPassVoidingGateway(walletRepo, passRepo))
+  const archivedPassesWorker = new ArchivedPassesWorker(voidArchivedPasses)
+
   // Support mode — el plugin debe registrarse antes que las rutas para que sus hooks apliquen a todas.
   const supportRepo = new SupportPrismaRepository(prisma)
   const resolveSupportSession = new ResolveSupportSessionUseCase(supportRepo)
@@ -317,7 +338,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   app.register(authRoutes(loginUseCase, registerUseCase, googleAuthUseCase, onboardingUseCase, orgRepo, sendVerificationEmail, verifyEmail, requestEmailChange, confirmEmailChange, changePassword, requestPasswordReset, resetPassword, authRepo, createSessionCode, exchangeSessionCode))
   const getOnboardingProgress = new GetOnboardingProgressUseCase(new OnboardingPrismaRepository(prisma), orgRepo)
   app.register(onboardingRoutes(getOnboardingProgress))
-  app.register(organizationRoutes(getMyOrganizations, getMembers, inviteUser, getInvitation, acceptInvitation, updateOrganization, updateMemberRole, removeMember, createOrganization))
+  app.register(organizationRoutes(getMyOrganizations, getMembers, inviteUser, getInvitation, acceptInvitation, updateOrganization, updateMemberRole, removeMember, createOrganization, archiveOrganization, restoreOrganization, getArchivedOrganizations))
   const updateWalletSettings = new UpdateWalletSettingsUseCase(walletRepo, orgRepo)
   app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, walletRepo, planGuard, updateWalletSettings))
   app.register(geofenceRoutes(getGeofences, createGeofence, updateGeofence, deleteGeofence))
@@ -353,5 +374,5 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
     reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'Internal server error' })
   })
 
-  return { app, worker, whatsappManager, whatsappCleanup }
+  return { app, worker, whatsappManager, whatsappCleanup, archivedPassesWorker }
 }

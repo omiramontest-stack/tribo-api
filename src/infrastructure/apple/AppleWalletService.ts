@@ -52,12 +52,18 @@ function appendBackFields(passJson: object, fields: unknown[]): void {
   style.backFields = [...(style.backFields ?? []), ...fields]
 }
 
+export interface PkPassOptions {
+  /** El pase ya no es válido (negocio archivado con la gracia vencida): Wallet lo muestra anulado. */
+  voided?: boolean
+}
+
 export async function generatePkPass(
   wallet: Wallet,
   pass: Pass,
   recentTransactions: RecentTransaction[] = [],
   geofences: Geofence[] = [],
   branding: PlatformBranding | null = null,
+  options: PkPassOptions = {},
 ): Promise<Buffer> {
   const builder = builders[wallet.rules.type]
   if (!builder) throw new Error(`No builder registered for wallet type: ${wallet.rules.type}`)
@@ -79,6 +85,7 @@ export async function generatePkPass(
   // Datos de contacto del theme → backFields, inyectados una sola vez aquí en lugar
   // de en cada uno de los 8 builders. Se anexan al estilo que el builder ya produjo.
   appendBackFields(passJson, themeBackFields(resolveWalletTheme(safeWallet).back))
+  if (options.voided) Object.assign(passJson, { voided: true })
 
   // Sello de plataforma (gateado por plan) en el reverso del pase.
   if (branding) {

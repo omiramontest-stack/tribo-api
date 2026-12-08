@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken'
 import type { FastifyRequest, FastifyReply } from 'fastify'
+import { isOrganizationActive, sendOrganizationArchived } from '../utils/organizationStatus.js'
 
 export interface JwtPayload {
   adminId: string
@@ -60,7 +61,10 @@ export function isValidAdminRequest(request: { cookies?: { access_token?: string
 }
 
 export async function requireOrgContext(request: FastifyRequest, reply: FastifyReply) {
-  if (!request.admin?.organizationId) {
+  const organizationId = request.admin?.organizationId
+  if (!organizationId) {
     return reply.code(403).send({ error: 'No organization context. Call /auth/switch-org first.' })
   }
+  // Un token emitido antes de archivar el negocio ya no permite operarlo.
+  if (!(await isOrganizationActive(request, organizationId))) return sendOrganizationArchived(reply)
 }

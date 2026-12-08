@@ -9,6 +9,10 @@ import type { UpdateOrganizationUseCase } from '../../application/organization/u
 import type { UpdateMemberRoleUseCase } from '../../application/organization/useCases/UpdateMemberRoleUseCase.js'
 import type { RemoveMemberUseCase } from '../../application/organization/useCases/RemoveMemberUseCase.js'
 import type { CreateOrganizationUseCase } from '../../application/organization/useCases/CreateOrganizationUseCase.js'
+import type { ArchiveOrganizationUseCase } from '../../application/organization/useCases/ArchiveOrganizationUseCase.js'
+import type { RestoreOrganizationUseCase } from '../../application/organization/useCases/RestoreOrganizationUseCase.js'
+import type { GetArchivedOrganizationsUseCase } from '../../application/organization/useCases/GetArchivedOrganizationsUseCase.js'
+import { MAX_ARCHIVE_REASON_LENGTH } from '../../domain/organization/archive.js'
 import { authenticate } from '../middlewares/authenticate.js'
 import { signTokens, COOKIE_OPTS } from '../utils/tokens.js'
 
@@ -42,6 +46,11 @@ const updateMemberRoleSchema = z.object({
   role: z.enum(['admin', 'staff']),
 })
 
+const archiveOrgSchema = z.object({
+  confirmationName: z.string().min(1),
+  reason: z.string().max(MAX_ARCHIVE_REASON_LENGTH).nullable().optional(),
+})
+
 export function organizationRoutes(
   getMyOrganizations: GetMyOrganizationsUseCase,
   getMembers: GetMembersUseCase,
@@ -52,10 +61,32 @@ export function organizationRoutes(
   updateMemberRole: UpdateMemberRoleUseCase,
   removeMember: RemoveMemberUseCase,
   createOrganization: CreateOrganizationUseCase,
+  archiveOrganization: ArchiveOrganizationUseCase,
+  restoreOrganization: RestoreOrganizationUseCase,
+  getArchivedOrganizations: GetArchivedOrganizationsUseCase,
 ) {
   return async (app: FastifyInstance) => {
     app.get('/organizations', { preHandler: authenticate }, async (request, reply) => {
       reply.send(await getMyOrganizations.run(request.admin.adminId))
+    })
+
+    app.get('/organizations/archived', { preHandler: authenticate }, async (request, reply) => {
+      reply.send({ organizations: await getArchivedOrganizations.run(request.admin.adminId) })
+    })
+
+    app.post('/organizations/:id/archive', { preHandler: authenticate }, async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const body = archiveOrgSchema.safeParse(request.body)
+      if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
+
+      await archiveOrganization.run({ organizationId: id, requestingAdminId: request.admin.adminId, ...body.data })
+      reply.send({ ok: true })
+    })
+
+    app.post('/organizations/:id/restore', { preHandler: authenticate }, async (request, reply) => {
+      const { id } = request.params as { id: string }
+      await restoreOrganization.run({ organizationId: id, requestingAdminId: request.admin.adminId })
+      reply.send({ ok: true })
     })
 
     app.post('/organizations', { preHandler: authenticate }, async (request, reply) => {

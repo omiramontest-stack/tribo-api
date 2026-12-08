@@ -19,16 +19,18 @@ process.on('uncaughtException', (err) => {
 
 validateEnv()
 
-const { app, worker, whatsappManager, whatsappCleanup } = await buildApp()
+const { app, worker, whatsappManager, whatsappCleanup, archivedPassesWorker } = await buildApp()
 
 worker.start()
 whatsappCleanup.start()
+archivedPassesWorker.start()
 // Restore WhatsApp sessions that were connected before the last restart
 whatsappManager.restoreAll().catch(err => logger.error({ err }, '[WhatsApp] failed to restore sessions'))
 
 const shutdown = async () => {
   worker.stop()
   whatsappCleanup.stop()
+  archivedPassesWorker.stop()
   await whatsappManager.destroyAll()
   await app.close()
   process.exit(0)

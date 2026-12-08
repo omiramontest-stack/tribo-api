@@ -200,7 +200,11 @@ export function authRoutes(
           return reply.code(401).send({ error: 'Invalid refresh token' })
         }
 
-        const { accessToken, refreshToken: newRefreshToken } = signTokens(payload.adminId, payload.email, payload.organizationId, payload.emailVerified ?? false)
+        // Si el negocio se archivó, el token nuevo sale sin negocio y el panel elige otro.
+        const organizationId = payload.organizationId && await orgRepository.isMember(payload.adminId, payload.organizationId)
+          ? payload.organizationId
+          : undefined
+        const { accessToken, refreshToken: newRefreshToken } = signTokens(payload.adminId, payload.email, organizationId, payload.emailVerified ?? false)
         await authRepository.setRefreshTokenHash(payload.adminId, hashToken(newRefreshToken))
 
         reply
