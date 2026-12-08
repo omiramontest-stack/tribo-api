@@ -6,6 +6,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
  */
 export interface OrganizationStatusChecker {
   isActive(organizationId: string): Promise<boolean>
+  /** Sus pases deben mostrarse anulados (negocio archivado y gracia vencida). */
+  arePassesVoided(organizationId: string): Promise<boolean>
 }
 
 declare module 'fastify' {

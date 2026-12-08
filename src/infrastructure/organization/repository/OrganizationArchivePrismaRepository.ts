@@ -77,8 +77,29 @@ export class OrganizationArchivePrismaRepository implements OrganizationArchiveR
   async restore(organizationId: string): Promise<void> {
     await this._db.organization.update({
       where: { id: organizationId },
-      data: { deletedAt: null, archivedBy: null, archiveReason: null },
+      data: { deletedAt: null, archivedBy: null, archiveReason: null, passesVoidedAt: null },
     })
+  }
+
+  async findDueForPassVoiding(archivedBefore: Date): Promise<string[]> {
+    const rows = await this._db.organization.findMany({
+      where: { deletedAt: { lte: archivedBefore }, passesVoidedAt: null },
+      select: { id: true },
+    })
+    return rows.map(r => r.id)
+  }
+
+  async claimPassVoiding(organizationId: string, voidedAt: Date): Promise<boolean> {
+    const { count } = await this._db.organization.updateMany({
+      where: { id: organizationId, deletedAt: { not: null }, passesVoidedAt: null },
+      data: { passesVoidedAt: voidedAt },
+    })
+    return count > 0
+  }
+
+  async arePassesVoided(organizationId: string): Promise<boolean> {
+    const count = await this._db.organization.count({ where: { id: organizationId, passesVoidedAt: { not: null } } })
+    return count > 0
   }
 }
 

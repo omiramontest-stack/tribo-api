@@ -21,5 +21,12 @@ export interface OrganizationArchiveRepository {
    * cancela sus campañas programadas (al restaurarlo no deben salir campañas viejas).
    */
   archive(params: ArchiveOrganizationParams): Promise<void>
+  /** Restaura el negocio; si sus pases se habían anulado, deja de marcarlos como anulados. */
   restore(organizationId: string): Promise<void>
+  /** Archivados antes de `archivedBefore` cuyos pases aún no se anulan. */
+  findDueForPassVoiding(archivedBefore: Date): Promise<string[]>
+  /** Marca sus pases como anulados si nadie lo hizo antes; `false` si otra instancia ganó. */
+  claimPassVoiding(organizationId: string, voidedAt: Date): Promise<boolean>
+  /** Los pases del negocio deben mostrarse anulados en Apple/Google Wallet. */
+  arePassesVoided(organizationId: string): Promise<boolean>
 }

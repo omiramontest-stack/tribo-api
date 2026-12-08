@@ -298,3 +298,22 @@ export async function updateGoogleWalletObject(wallet: Wallet, pass: Pass, brand
     return null
   })
 }
+
+/** Estado de Google Wallet para un pase que ya no es válido (va a "Pases vencidos"). */
+const GOOGLE_VOIDED_STATE = 'EXPIRED'
+
+/** Anula el pase en Google Wallet sin tocar el resto del objeto. No lanza: registra el error. */
+export async function voidGoogleWalletObject(passToken: string): Promise<void> {
+  const auth = getAuth()
+  const client = await auth.getClient()
+  const objectId = buildObjectId(passToken)
+
+  await client.request({
+    url: `${BASE_URL}/loyaltyObject/${objectId}`,
+    method: 'PATCH',
+    data: { state: GOOGLE_VOIDED_STATE },
+  }).catch(e => {
+    logger.error({ objectId, err: (e as Error).message }, '[GoogleWallet] voidGoogleWalletObject error')
+    return null
+  })
+}

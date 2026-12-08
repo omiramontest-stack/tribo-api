@@ -27,6 +27,11 @@ export function selfRestoreDeadline(archivedAt: string): Date {
   return new Date(new Date(archivedAt).getTime() + ARCHIVE_GRACE_DAYS * DAY_MS)
 }
 
+/** Negocios archivados antes de esta fecha ya vencieron su gracia: sus pases se anulan. */
+export function passVoidingCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - ARCHIVE_GRACE_DAYS * DAY_MS)
+}
+
 export function canSelfRestore(archivedAt: string, now: Date = new Date()): boolean {
   return now <= selfRestoreDeadline(archivedAt)
 }

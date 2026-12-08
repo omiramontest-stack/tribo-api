@@ -344,7 +344,9 @@ export function appleRoutes(
         brandingResolver.resolve(wallet.organizationId),
       ])
       const geofences = activeGeofences.filter(g => isGeofenceCurrentlyActive(g, now))
-      const buffer = await generatePkPass(effectiveWallet, pass, recentTransactions, geofences, branding)
+      // Negocio archivado con la gracia vencida: el iPhone muestra el pase anulado.
+      const voided = await request.server.organizationStatus.arePassesVoided(wallet.organizationId)
+      const buffer = await generatePkPass(effectiveWallet, pass, recentTransactions, geofences, branding, { voided })
 
       reply
         .header('Content-Type', 'application/vnd.apple.pkpass')

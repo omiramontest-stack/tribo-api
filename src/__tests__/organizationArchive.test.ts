@@ -261,3 +261,24 @@ describe('requireOrgContext', () => {
     expect(res.body).toMatchObject({ error: 'ORGANIZATION_ARCHIVED' })
   })
 })
+
+describe('VoidArchivedOrganizationPassesUseCase', () => {
+  it('voids the passes of businesses past the grace period, claiming each one first', async () => {
+    const { VoidArchivedOrganizationPassesUseCase } = await import('../application/organization/useCases/VoidArchivedOrganizationPassesUseCase.js')
+    const { passVoidingCutoff } = await import('../domain/organization/archive.js')
+    const calls: string[] = []
+    const archiveRepo = {
+      findDueForPassVoiding: mock(async () => ['org-a', 'org-b']),
+      // org-b ya lo reclamó otra instancia.
+      claimPassVoiding: mock(async (id: string) => { calls.push(`claim:${id}`); return id === 'org-a' }),
+    }
+    const gateway = { voidPasses: mock(async (id: string) => { calls.push(`void:${id}`) }) }
+
+    const voided = await new VoidArchivedOrganizationPassesUseCase(archiveRepo as never, gateway).run(NOW)
+
+    expect(voided).toBe(1)
+    expect(calls).toEqual(['claim:org-a', 'void:org-a', 'claim:org-b'])
+    expect(archiveRepo.findDueForPassVoiding).toHaveBeenCalledWith(passVoidingCutoff(NOW))
+    expect(passVoidingCutoff(NOW).getTime()).toBe(NOW.getTime() - ARCHIVE_GRACE_DAYS * DAY_MS)
+  })
+})

@@ -153,6 +153,9 @@ import { WhatsAppMessagingGateway } from '../infrastructure/whatsapp/WhatsAppMes
 import { ArchiveOrganizationUseCase } from '../application/organization/useCases/ArchiveOrganizationUseCase.js'
 import { RestoreOrganizationUseCase } from '../application/organization/useCases/RestoreOrganizationUseCase.js'
 import { GetArchivedOrganizationsUseCase } from '../application/organization/useCases/GetArchivedOrganizationsUseCase.js'
+import { VoidArchivedOrganizationPassesUseCase } from '../application/organization/useCases/VoidArchivedOrganizationPassesUseCase.js'
+import { WalletPassVoidingGateway } from '../infrastructure/organization/WalletPassVoidingGateway.js'
+import { ArchivedPassesWorker } from '../infrastructure/organization/worker/ArchivedPassesWorker.js'
 import { walletRoutes } from './routes/wallet.routes.js'
 import { geofenceRoutes } from './routes/geofence.routes.js'
 import { walletTierRoutes } from './routes/walletTier.routes.js'
@@ -166,7 +169,7 @@ import { GetAnalyticsLayoutUseCase, SaveAnalyticsLayoutUseCase } from '../applic
 import { AnalyticsSectionsPrismaRepository } from '../infrastructure/analytics/repository/AnalyticsSectionsPrismaRepository.js'
 import { AnalyticsLayoutPrismaRepository } from '../infrastructure/analytics/repository/AnalyticsLayoutPrismaRepository.js'
 
-export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorker; whatsappManager: WhatsAppSessionManager; whatsappCleanup: WhatsAppCleanupWorker }> {
+export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorker; whatsappManager: WhatsAppSessionManager; whatsappCleanup: WhatsAppCleanupWorker; archivedPassesWorker: ArchivedPassesWorker }> {
   const app = Fastify({ logger: true })
 
   await app.register(securityPlugin)
@@ -313,6 +316,8 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   )
   const restoreOrganization = new RestoreOrganizationUseCase(orgArchiveRepo, billingRepo, getSharedPlan, stripeService, invalidatePlanCache)
   const getArchivedOrganizations = new GetArchivedOrganizationsUseCase(orgArchiveRepo)
+  const voidArchivedPasses = new VoidArchivedOrganizationPassesUseCase(orgArchiveRepo, new WalletPassVoidingGateway(walletRepo, passRepo))
+  const archivedPassesWorker = new ArchivedPassesWorker(voidArchivedPasses)
 
   // Support mode — el plugin debe registrarse antes que las rutas para que sus hooks apliquen a todas.
   const supportRepo = new SupportPrismaRepository(prisma)
@@ -369,5 +374,5 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
     reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'Internal server error' })
   })
 
-  return { app, worker, whatsappManager, whatsappCleanup }
+  return { app, worker, whatsappManager, whatsappCleanup, archivedPassesWorker }
 }

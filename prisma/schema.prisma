@@ -124,6 +124,8 @@ model Organization {
   archivedBy               String?
   /// Motivo opcional que dio el dueño al archivar.
   archiveReason            String?
+  /// Cuándo se anularon sus pases en Apple/Google Wallet (al vencer la gracia).
+  passesVoidedAt           DateTime?
   billingOrganization      Organization?        @relation("SharedPlan", fields: [billingOrganizationId], references: [id], onDelete: SetNull)
   includedOrganizations    Organization[]       @relation("SharedPlan")
   members           OrganizationMember[]

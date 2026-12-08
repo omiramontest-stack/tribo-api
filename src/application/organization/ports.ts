@@ -15,5 +15,10 @@ export interface MessagingSessionGateway {
   disconnect(organizationId: string): Promise<void>
 }
 
+/** Anula en Apple/Google Wallet los pases ya instalados de un negocio. */
+export interface PassVoidingGateway {
+  voidPasses(organizationId: string): Promise<void>
+}
+
 /** Avisa que cambió el plan efectivo de un negocio (para invalidar caches). */
 export type PlanChangedNotifier = (organizationId: string) => void
