@@ -127,6 +127,10 @@ const DESCRIBERS: Record<PassEventType, Describer> = {
     const remaining = num(m, 'remainingUses')
     return { title: 'Uso de paquete registrado', detail: joinParts(remaining !== null ? `quedan ${remaining}` : null, purchaseNote(m)) }
   },
+  giftcard_issued: (m) => ({
+    title: 'Gift card emitida',
+    detail: joinParts(prefixed('carga inicial', money(num(m, 'amount')))),
+  }),
   giftcard_credited: (m) => ({
     title: 'Saldo agregado a gift card',
     detail: joinParts(signedMoney('+', num(m, 'amount')), prefixed('saldo', money(num(m, 'currentBalance')))),

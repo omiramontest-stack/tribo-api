@@ -36,6 +36,8 @@ const generateSchema = z.object({
   phone: z.string().min(1),
   email: z.string().email().optional(),
   photoUrl: z.string().url().optional(),
+  /** Solo gift cards: carga inicial elegida al emitir. */
+  initialBalance: z.number().positive().max(MAX_MONEY_AMOUNT).optional(),
 })
 
 const updateSchema = z.object({

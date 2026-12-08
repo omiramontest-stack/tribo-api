@@ -12,6 +12,7 @@ export const PASS_EVENT_TYPES = [
   'membership_renewed',
   'daypass_scanned',
   'bundle_used',
+  'giftcard_issued',
   'giftcard_credited',
   'giftcard_redeemed',
   'coupon_redeemed',

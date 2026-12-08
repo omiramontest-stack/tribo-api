@@ -9,6 +9,7 @@ import type { UseCase } from '../../common/UseCase.js'
 import type { GeneratePassDto } from '../dto/GeneratePassDto.js'
 import type { MembershipRules, StampsRules, PointsRules, CashbackRules, BundleRules, GiftCardRules, CouponRules } from '../../../domain/wallet/entities/WalletRules.js'
 import { AppError } from '../../common/AppError.js'
+import { GiftCardIssuanceError, resolveInitialBalance } from '../../../domain/pass/giftcardIssuance.js'
 
 export class GeneratePassUseCase implements UseCase<GeneratePassDto, Pass> {
   constructor(
@@ -51,7 +52,8 @@ export class GeneratePassUseCase implements UseCase<GeneratePassDto, Pass> {
       data = { type: 'bundle', remainingUses: rules.totalUses, expiresAt: calcExpiry(rules.expiresInDays) }
     } else if (type === 'giftcard') {
       const rules = wallet.rules as GiftCardRules
-      data = { type: 'giftcard', initialBalance: rules.initialBalance, currentBalance: rules.initialBalance, expiresAt: calcExpiry(rules.expiresInDays) }
+      const initialBalance = this._giftcardInitialBalance(dto.initialBalance, rules)
+      data = { type: 'giftcard', initialBalance, currentBalance: initialBalance, expiresAt: calcExpiry(rules.expiresInDays) }
     } else if (type === 'coupon') {
       const rules = wallet.rules as CouponRules
       data = { type: 'coupon', used: false, expiresAt: calcExpiry(rules.expiresInDays) }
@@ -89,6 +91,29 @@ export class GeneratePassUseCase implements UseCase<GeneratePassDto, Pass> {
       createdAt: now,
     })
 
+    // La carga inicial de una gift card es una venta: se registra para las métricas de ventas.
+    if (data.type === 'giftcard') {
+      await this._passEventRepository.save({
+        id: randomUUID(),
+        organizationId: dto.organizationId,
+        walletId: dto.walletId,
+        passId: saved.id,
+        type: 'giftcard_issued',
+        metadata: { amount: data.initialBalance, currentBalance: data.currentBalance },
+        createdBy: dto.adminId,
+        createdAt: now,
+      })
+    }
+
     return saved
+  }
+
+  private _giftcardInitialBalance(requested: number | undefined, rules: GiftCardRules): number {
+    try {
+      return resolveInitialBalance(requested, rules)
+    } catch (e) {
+      if (e instanceof GiftCardIssuanceError) throw new AppError(e.code, e.message, 400)
+      throw e
+    }
   }
 }

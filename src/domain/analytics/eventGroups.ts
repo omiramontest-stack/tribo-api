@@ -21,3 +21,6 @@ export const ESTIMABLE_VISIT_TYPES: readonly PassEventType[] = ['stamp_added', '
 
 /** Premios que le cuestan al negocio (se multiplican por el costo del premio). */
 export const REWARD_EVENT_TYPES: readonly PassEventType[] = ['stamp_redeemed', 'points_redeemed', 'coupon_redeemed']
+
+/** Ventas de saldo de gift card: la carga al emitir y cada recarga (no cuentan como visita). */
+export const GIFTCARD_SALE_EVENT_TYPES: readonly PassEventType[] = ['giftcard_issued', 'giftcard_credited']
