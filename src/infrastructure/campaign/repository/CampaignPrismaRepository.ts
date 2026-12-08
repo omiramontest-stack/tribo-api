@@ -8,13 +8,10 @@ import type { PaginationParams, PaginatedResult } from '../../../application/com
 import { paginate, toPaginatedResult } from '../../../application/common/Pagination.js'
 import { PassEventType } from '@prisma/client'
 import { getSupportActorId } from '../../support/supportActorContext.js'
+import { SCAN_EVENT_TYPES } from '../../../domain/analytics/eventGroups.js'
 
-const SCAN_TYPES: PassEventType[] = [
-  'stamp_added', 'stamp_redeemed',
-  'points_added', 'points_redeemed',
-  'cashback_added', 'cashback_redeemed',
-  'membership_renewed', 'daypass_scanned',
-]
+/** Una campaña convierte cuando el cliente vuelve: cualquier visita, de cualquier tipo de wallet. */
+const SCAN_TYPES = [...SCAN_EVENT_TYPES] as PassEventType[]
 
 function toCampaign(r: Awaited<ReturnType<PrismaClient['campaign']['findUniqueOrThrow']>>): Campaign {
   return {

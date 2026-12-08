@@ -29,9 +29,9 @@ export class GetWalletAnalyticsUseCase {
     if (wallet.organizationId !== dto.organizationId) throw new AppError('FORBIDDEN', 'Forbidden', 403)
 
     const [summary, chartByDay, insights, hasTiers] = await Promise.all([
-      this._analyticsRepository.getWalletSummary(dto.walletId, dto.organizationId),
+      this._analyticsRepository.getWalletSummary(dto.walletId, dto.range),
       this._analyticsRepository.getWalletChartByDay(dto.walletId, dto.range),
-      this._analyticsRepository.getWalletInsights(dto.walletId),
+      this._analyticsRepository.getWalletInsights(dto.walletId, dto.range),
       this._tierRepository.findByWalletId(dto.walletId).then(t => t.length > 0),
     ])
 

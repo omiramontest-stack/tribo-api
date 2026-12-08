@@ -8,10 +8,19 @@ import type { AnalyticsScope } from '../../../domain/analytics/repository/Analyt
 
 export type { AnalyticsScope }
 
-/** Filtro de eventos (alias `e`) de pases activos (alias `p`) dentro del alcance. */
+/**
+ * Filtro de eventos (alias `e`) dentro del alcance, para métricas HISTÓRICAS (visitas,
+ * canjes, ventas): incluye pases y wallets eliminados después, para que borrar un pase
+ * no reescriba lo que ya pasó en periodos anteriores.
+ */
 export function eventScopeSql(scope: AnalyticsScope): Prisma.Sql {
   const wallet = scope.walletId ? Prisma.sql` AND e."walletId" = ${scope.walletId}` : Prisma.empty
-  return Prisma.sql`e."organizationId" = ${scope.organizationId} AND p."deletedAt" IS NULL${wallet}`
+  return Prisma.sql`e."organizationId" = ${scope.organizationId}${wallet}`
+}
+
+/** Igual que `eventScopeSql`, solo de pases vigentes (alias `p`): listas de clientes. */
+export function activePassEventScopeSql(scope: AnalyticsScope): Prisma.Sql {
+  return Prisma.sql`${eventScopeSql(scope)} AND p."deletedAt" IS NULL`
 }
 
 /** Filtro de pases activos (alias `p`, wallet `w`) dentro del alcance. */
@@ -38,7 +47,6 @@ export async function scanSeries(
   const rows = await db.$queryRaw<{ key: string; count: bigint }[]>`
     SELECT ${bucketKey('e."createdAt"', granularity)} AS key, COUNT(*)::bigint AS count
     FROM "PassEvent" e
-    JOIN "Pass" p ON p."id" = e."passId"
     WHERE ${eventScopeSql(scope)} AND ${eventTypesSql(SCAN_EVENT_TYPES)} AND ${inRangeSql('e."createdAt"', range)}
     GROUP BY key`
   const counts = new Map(rows.map(r => [r.key, Number(r.count)]))

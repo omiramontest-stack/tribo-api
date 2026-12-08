@@ -1,8 +1,14 @@
 import type { PassEventType } from './entities/PassEvent.js'
 
-/** Eventos que cuentan como visita/escaneo del cliente en el negocio. */
+/**
+ * Eventos que cuentan como visita/escaneo del cliente en el negocio.
+ *
+ * `stamp_redeemed` y `points_redeemed` NO son visitas: se registran al reclamar el premio
+ * (reinicio del ciclo), casi siempre en la misma visita del último sello, y contarlos
+ * duplicaría esa visita. Siguen contando como canje en REDEEM_EVENT_TYPES.
+ */
 export const SCAN_EVENT_TYPES: readonly PassEventType[] = [
-  'stamp_added', 'stamp_redeemed', 'points_added', 'points_redeemed', 'cashback_added', 'cashback_redeemed',
+  'stamp_added', 'points_added', 'cashback_added', 'cashback_redeemed',
   'membership_renewed', 'daypass_scanned', 'bundle_used', 'giftcard_credited', 'giftcard_redeemed', 'coupon_redeemed',
 ]
 
