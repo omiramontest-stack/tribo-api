@@ -53,9 +53,7 @@ export function themeBackFields(back: {
     .map(([key, label, value]) => ({ key, label, value }))
 }
 
-export function formatCurrency(amount: number, currency: string): string {
-  return `${currency} ${amount.toFixed(2)}`
-}
+export { formatMoney as formatCurrency } from '../../wallet/formatMoney.js'
 
 export function formatDate(isoDate: string, locale = 'es-MX'): string {
   return new Date(isoDate).toLocaleDateString(locale)
