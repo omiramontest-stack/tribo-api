@@ -53,5 +53,12 @@ describe('computeRevenue with deleted wallets', () => {
     expect(result.byWallet.map(w => w.walletId)).toContain('gone')
     expect(result.setup.totalWallets).toBe(1)
     expect(result.setup.walletsWithEstimate).toBe(1)
+    expect(result.byWallet.find(w => w.walletId === 'gone')?.deleted).toBe(true)
+  })
+
+  it('hides a deleted wallet that had no income or cost in the period', () => {
+    const live = row({ walletId: 'live' })
+    const deleted = row({ walletId: 'gone', walletDeleted: true, unrecordedVisits: 3 })
+    expect(computeRevenue([live, deleted], [], 'MXN').byWallet.map(w => w.walletId)).toEqual(['live'])
   })
 })
