@@ -9,7 +9,7 @@ import {
   type PeriodTotals, type TiersSection, type TopCustomer,
 } from '../../../domain/analytics/sections/AnalyticsSections.js'
 import {
-  ESTIMABLE_VISIT_TYPES, PURCHASE_EVENT_TYPES, REDEEM_EVENT_TYPES, REWARD_EVENT_TYPES, SCAN_EVENT_TYPES,
+  ESTIMABLE_VISIT_TYPES, GIFTCARD_SALE_EVENT_TYPES, PURCHASE_EVENT_TYPES, REDEEM_EVENT_TYPES, REWARD_EVENT_TYPES, SCAN_EVENT_TYPES,
 } from '../../../domain/analytics/eventGroups.js'
 import type { WalletRevenueRow } from '../../../domain/analytics/sections/Revenue.js'
 import { toBusinessTime } from '../sql/businessTime.js'
@@ -219,7 +219,7 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
              ${countWhere(eventTypesSql(REWARD_EVENT_TYPES))} AS "rewards",
              ${sumWhere(metaNumber('cashbackAmount'), eventTypesSql(['cashback_added']))} AS "cashbackGiven",
              ${sumWhere(metaNumber('amount'), eventTypesSql(['cashback_redeemed']))} AS "cashbackRedeemed",
-             ${sumWhere(metaNumber('amount'), eventTypesSql(['giftcard_credited']))} AS "giftcardsSold",
+             ${sumWhere(metaNumber('amount'), eventTypesSql(GIFTCARD_SALE_EVENT_TYPES))} AS "giftcardsSold",
              ${sumWhere(metaNumber('amount'), eventTypesSql(['giftcard_redeemed']))} AS "giftcardsUsed"
       FROM "Wallet" w
       LEFT JOIN "PassEvent" e

@@ -69,7 +69,10 @@ export interface BundleRules {
 
 export interface GiftCardRules {
   type: 'giftcard'
-  initialBalance: number
+  /** Carga sugerida al emitir; `null` = el monto se elige en cada emisión. */
+  initialBalance: number | null
+  /** Montos rápidos que se ofrecen al emitir (opcional). */
+  presetAmounts?: number[]
   currency: string
   expiresInDays: number | null
 }

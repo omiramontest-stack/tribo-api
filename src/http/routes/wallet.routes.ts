@@ -14,6 +14,7 @@ import type { WalletRepository } from '../../domain/wallet/repository/WalletRepo
 import type { StampIcon } from '../../domain/wallet/entities/WalletRules.js'
 import { authenticate, requireOrgContext } from '../middlewares/authenticate.js'
 import type { PlanGuard } from '../middlewares/checkPlan.js'
+import { MAX_GIFTCARD_PRESETS, normalizePresetAmounts } from '../../domain/pass/giftcardIssuance.js'
 
 /** Catálogo completo de íconos de sello disponibles. */
 export const STAMP_ICONS = [
@@ -56,7 +57,13 @@ export const rulesSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cashback'), cashbackPercent: z.number().positive().max(100), currency: z.string().min(1), expiresInDays: z.number().int().positive().nullable() }),
   z.object({ type: z.literal('daypass'), eventName: z.string().min(1), eventDate: z.string().min(1), venue: z.string().min(1), imageUrl: z.string().url().nullable().optional().transform(v => v ?? null) }),
   z.object({ type: z.literal('bundle'), totalUses: z.number().int().min(1), label: z.string().min(1), expiresInDays: z.number().int().positive().nullable() }),
-  z.object({ type: z.literal('giftcard'), initialBalance: z.number().positive(), currency: z.string().min(1), expiresInDays: z.number().int().positive().nullable() }),
+  z.object({
+    type: z.literal('giftcard'),
+    initialBalance: z.number().positive().max(MAX_MONEY_AMOUNT).nullable(),
+    presetAmounts: z.array(z.number().positive().max(MAX_MONEY_AMOUNT)).max(MAX_GIFTCARD_PRESETS).transform(normalizePresetAmounts).optional(),
+    currency: z.string().min(1),
+    expiresInDays: z.number().int().positive().nullable(),
+  }),
   z.object({ type: z.literal('coupon'), discount: z.number().positive(), discountType: z.enum(['percent', 'fixed']), currency: z.string().optional(), expiresInDays: z.number().int().positive().nullable() }),
 ])
 

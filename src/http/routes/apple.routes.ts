@@ -30,6 +30,15 @@ function extractAppleAuthToken(request: FastifyRequest): string | null {
   return token.length > 0 ? token : null
 }
 
+type GiftCardHistoryEvent = 'giftcard_issued' | 'giftcard_credited' | 'giftcard_redeemed'
+
+/** Texto de cada movimiento de gift card en el reverso del pase. */
+const GIFTCARD_HISTORY_LABEL: Record<GiftCardHistoryEvent, (currency: string, amount: string) => string> = {
+  giftcard_issued: (currency, amount) => `Carga inicial ${currency} ${amount}`,
+  giftcard_credited: (currency, amount) => `+${currency} ${amount} recargado`,
+  giftcard_redeemed: (currency, amount) => `Usaste ${currency} ${amount}`,
+}
+
 function formatDate(date: Date): string {
   return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
 }
@@ -60,7 +69,7 @@ async function buildRecentTransactions(db: PrismaClient, pass: Pass, wallet: Wal
   if (type === 'giftcard') {
     const currency = (wallet.rules as GiftCardRules).currency
     const events = await db.passEvent.findMany({
-      where: { passId: pass.id, type: { in: ['giftcard_credited', 'giftcard_redeemed'] } },
+      where: { passId: pass.id, type: { in: ['giftcard_issued', 'giftcard_credited', 'giftcard_redeemed'] } },
       orderBy: { createdAt: 'desc' },
       take: 10,
     })
@@ -69,9 +78,7 @@ async function buildRecentTransactions(db: PrismaClient, pass: Pass, wallet: Wal
       const amount = (meta.amount as number).toFixed(2)
       return {
         label: formatDate(ev.createdAt),
-        value: ev.type === 'giftcard_credited'
-          ? `+${currency} ${amount} recargado`
-          : `Usaste ${currency} ${amount}`,
+        value: GIFTCARD_HISTORY_LABEL[ev.type as GiftCardHistoryEvent](currency, amount),
       }
     })
   }
