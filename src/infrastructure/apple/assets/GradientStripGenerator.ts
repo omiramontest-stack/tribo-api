@@ -1,4 +1,5 @@
 import { svgToPng } from '../utils/imageUtils.js'
+import { gradientStripSvg } from './gradientStrip.js'
 import { PassDesignConfig } from '../PassDesignConfig.js'
 import type { StripGenerator, StripSet } from './StripGenerator.js'
 import type { Wallet } from '../../../domain/wallet/entities/Wallet.js'
@@ -26,19 +27,7 @@ export class GradientStripGenerator implements StripGenerator {
 }
 
 function renderStrip(primaryColor: string, accentColor: string): Buffer {
-  // Diagonal gradient + radial overlay matching the design reference
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-    <defs>
-      <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="${primaryColor}"/>
-        <stop offset="100%" stop-color="${accentColor}"/>
-      </linearGradient>
-    </defs>
-    <rect width="${W}" height="${H}" fill="url(#grad)"/>
-    <circle cx="${W}" cy="0" r="${Math.round(H * 0.95)}" fill="${accentColor}" fill-opacity="0.5"/>
-    <circle cx="0" cy="${H}" r="${Math.round(H * 0.65)}" fill="${accentColor}" fill-opacity="0.13"/>
-  </svg>`
-  return svgToPng(svg)
+  return svgToPng(gradientStripSvg(primaryColor, accentColor, W, H))
 }
 
 function renderBackground(primaryColor: string, accentColor: string): Buffer {

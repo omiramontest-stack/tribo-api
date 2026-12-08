@@ -3,6 +3,7 @@ import { GoogleAuth } from 'google-auth-library'
 import { socialProfileUrl } from '../../domain/wallet/socialProfiles.js'
 import jwt from 'jsonwebtoken'
 import { logger } from '../logger/logger.js'
+import { formatMoney } from '../wallet/formatMoney.js'
 import type { Wallet } from '../../domain/wallet/entities/Wallet.js'
 import type { Pass } from '../../domain/pass/entities/Pass.js'
 import type { Geofence } from '../../domain/wallet/entities/Geofence.js'
@@ -146,7 +147,7 @@ function buildLoyaltyObject(wallet: Wallet, pass: Pass, branding: PlatformBrandi
   } else if (rules.type === 'cashback' && data.type === 'cashback') {
     const r = rules as CashbackRules
     const d = data as CashbackData
-    points = { balance: { string: `${r.currency} ${d.balance.toFixed(2)}` }, label: 'Saldo cashback' }
+    points = { balance: { string: formatMoney(d.balance, r.currency) }, label: 'Saldo cashback' }
     secondaryText = `Cashback: ${r.cashbackPercent}% por compra · ${fmtExpiry(d.expiresAt)}`
   } else if (rules.type === 'daypass' && data.type === 'daypass') {
     const r = rules as DaypassRules
@@ -161,8 +162,8 @@ function buildLoyaltyObject(wallet: Wallet, pass: Pass, branding: PlatformBrandi
   } else if (rules.type === 'giftcard' && data.type === 'giftcard') {
     const r = rules as GiftCardRules
     const d = data as GiftCardData
-    points = { balance: { string: `${r.currency} ${d.currentBalance.toFixed(2)}` }, label: 'Saldo disponible' }
-    secondaryText = `Saldo inicial: ${r.currency} ${d.initialBalance.toFixed(2)} · ${fmtExpiry(d.expiresAt)}`
+    points = { balance: { string: formatMoney(d.currentBalance, r.currency) }, label: 'Saldo disponible' }
+    secondaryText = fmtExpiry(d.expiresAt)
   } else if (rules.type === 'coupon' && data.type === 'coupon') {
     const r = rules as CouponRules
     const d = data as CouponData

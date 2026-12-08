@@ -1,4 +1,5 @@
 import { svgToPng, fetchImageBuffer, inferMimeType } from '../utils/imageUtils.js'
+import { gradientStripSvg } from './gradientStrip.js'
 
 const STRIP_W = 750
 const STRIP_H = 246
@@ -21,19 +22,7 @@ export async function buildDaypassStrip(
     }
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${STRIP_W}" height="${STRIP_H}">
-    <defs>
-      <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="${primaryColor}"/>
-        <stop offset="100%" stop-color="${accentColor}"/>
-      </linearGradient>
-    </defs>
-    <rect width="${STRIP_W}" height="${STRIP_H}" fill="url(#grad)"/>
-    <circle cx="80"              cy="80"           r="150" fill="rgba(255,255,255,0.06)"/>
-    <circle cx="${STRIP_W - 60}" cy="${STRIP_H}"    r="120" fill="rgba(255,255,255,0.06)"/>
-  </svg>`
-
-  return svgToPng(svg)
+  return svgToPng(gradientStripSvg(primaryColor, accentColor, STRIP_W, STRIP_H))
 }
 
 export async function buildDaypassStripSet(
