@@ -17,6 +17,8 @@ export interface WalletRevenueRow {
   walletType: string
   settings: unknown
   rules: unknown
+  /** Wallet eliminada que aún aporta ingresos al periodo (no cuenta en la configuración). */
+  walletDeleted: boolean
   recordedSales: number
   recordedVisits: number
   unrecordedVisits: number
@@ -145,7 +147,8 @@ function primaryCurrency(wallets: WalletRevenue[], fallback: string): string {
 
 export function computeRevenue(current: WalletRevenueRow[], previous: WalletRevenueRow[], fallbackCurrency: string): RevenueSection {
   const byWallet = current.map(walletTotals)
-  const settingsList = current.map(r => resolveWalletSettings(r.settings))
+  const liveWallets = current.filter(r => !r.walletDeleted)
+  const settingsList = liveWallets.map(r => resolveWalletSettings(r.settings))
   return {
     currency: primaryCurrency(byWallet, fallbackCurrency),
     mixedCurrencies: new Set(byWallet.map(w => w.currency)).size > 1,
@@ -153,7 +156,7 @@ export function computeRevenue(current: WalletRevenueRow[], previous: WalletReve
     previous: sumTotals(previous.map(walletTotals)),
     byWallet: byWallet.sort((a, b) => b.totalRevenue - a.totalRevenue),
     setup: {
-      totalWallets: current.length,
+      totalWallets: liveWallets.length,
       walletsWithEstimate: settingsList.filter(s => s.averageTicket !== null).length,
       walletsWithRewardCost: settingsList.filter(s => s.rewardCost !== null).length,
       walletsAskingAmount: settingsList.filter(s => s.purchaseAmount !== 'off').length,

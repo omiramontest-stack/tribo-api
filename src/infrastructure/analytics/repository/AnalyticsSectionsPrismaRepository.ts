@@ -13,7 +13,7 @@ import {
 } from '../../../domain/analytics/eventGroups.js'
 import type { WalletRevenueRow } from '../../../domain/analytics/sections/Revenue.js'
 import { toBusinessTime } from '../sql/businessTime.js'
-import { eventScopeSql, eventTypesSql, inRangeSql, passScopeSql, scanSeries } from '../sql/analyticsScope.js'
+import { activePassEventScopeSql, eventScopeSql, eventTypesSql, inRangeSql, passScopeSql, scanSeries } from '../sql/analyticsScope.js'
 
 const DAYS_PER_WEEK = 7
 const HOURS_PER_DAY = 24
@@ -63,7 +63,8 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
       this._db.$queryRaw<{ scans: bigint; redemptions: bigint; customers: bigint }[]>`
         SELECT COUNT(*) FILTER (WHERE ${eventTypesSql(SCAN_EVENT_TYPES)})::bigint AS scans,
                COUNT(*) FILTER (WHERE ${eventTypesSql(REDEEM_EVENT_TYPES)})::bigint AS redemptions,
-               COUNT(DISTINCT e."passId") FILTER (WHERE ${eventTypesSql(SCAN_EVENT_TYPES)})::bigint AS customers
+               -- Clientes activos sobre pases vigentes: es el numerador de la retención.
+               COUNT(DISTINCT e."passId") FILTER (WHERE ${eventTypesSql(SCAN_EVENT_TYPES)} AND p."deletedAt" IS NULL)::bigint AS customers
         FROM "PassEvent" e
         JOIN "Pass" p ON p."id" = e."passId"
         WHERE ${eventScopeSql(scope)} AND ${inRangeSql('e."createdAt"', range)}`,
@@ -136,7 +137,6 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
     const rows = await this._db.$queryRaw<{ dow: number; hour: number; count: bigint }[]>`
       SELECT EXTRACT(ISODOW FROM ${local})::int AS dow, EXTRACT(HOUR FROM ${local})::int AS hour, COUNT(*)::bigint AS count
       FROM "PassEvent" e
-      JOIN "Pass" p ON p."id" = e."passId"
       WHERE ${eventScopeSql(scope)} AND ${eventTypesSql(SCAN_EVENT_TYPES)} AND ${inRangeSql('e."createdAt"', range)}
       GROUP BY dow, hour`
     const cells = Array.from({ length: DAYS_PER_WEEK }, () => new Array<number>(HOURS_PER_DAY).fill(0))
@@ -154,11 +154,11 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
       SELECT p."token" AS "passToken", p."walletId", w."businessName" AS "walletName", p."firstName", p."lastName",
              COUNT(*) FILTER (WHERE ${eventTypesSql(SCAN_EVENT_TYPES)})::bigint AS visits,
              COUNT(*) FILTER (WHERE ${eventTypesSql(REDEEM_EVENT_TYPES)})::bigint AS redemptions,
-             MAX(e."createdAt") AS "lastVisitAt"
+             MAX(e."createdAt") FILTER (WHERE ${eventTypesSql(SCAN_EVENT_TYPES)}) AS "lastVisitAt"
       FROM "PassEvent" e
       JOIN "Pass" p ON p."id" = e."passId"
       JOIN "Wallet" w ON w."id" = p."walletId"
-      WHERE ${eventScopeSql(scope)} AND ${inRangeSql('e."createdAt"', range)}
+      WHERE ${activePassEventScopeSql(scope)} AND ${inRangeSql('e."createdAt"', range)}
       GROUP BY p."id", w."businessName"
       HAVING COUNT(*) FILTER (WHERE ${eventTypesSql(SCAN_EVENT_TYPES)}) > 0
       ORDER BY visits DESC, "lastVisitAt" DESC
@@ -194,7 +194,6 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
       this._db.$queryRaw<{ count: bigint }[]>`
         SELECT COUNT(*)::bigint AS count
         FROM "PassEvent" e
-        JOIN "Pass" p ON p."id" = e."passId"
         WHERE ${eventScopeSql(scope)} AND ${eventTypesSql(['wallet_upgraded'])} AND ${inRangeSql('e."createdAt"', range)}`,
     ])
     return {
@@ -212,7 +211,7 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
 
     const rows = await this._db.$queryRaw<WalletRevenueRow[]>`
       SELECT w."id" AS "walletId", w."businessName" AS "walletName", w."type"::text AS "walletType",
-             w."settings", w."rules",
+             w."settings", w."rules", (w."deletedAt" IS NOT NULL) AS "walletDeleted",
              ${sumWhere(metaNumber('purchaseAmount'), Prisma.sql`${eventTypesSql(PURCHASE_EVENT_TYPES)} AND ${hasPurchase}`)} AS "recordedSales",
              ${countWhere(Prisma.sql`${eventTypesSql(PURCHASE_EVENT_TYPES)} AND ${hasPurchase}`)} AS "recordedVisits",
              ${countWhere(Prisma.sql`${eventTypesSql(ESTIMABLE_VISIT_TYPES)} AND NOT (${hasPurchase})`)} AS "unrecordedVisits",
@@ -224,9 +223,10 @@ export class AnalyticsSectionsPrismaRepository implements AnalyticsSectionsRepos
       FROM "Wallet" w
       LEFT JOIN "PassEvent" e
         ON e."walletId" = w."id" AND ${inRangeSql('e."createdAt"', range)}
-       AND EXISTS (SELECT 1 FROM "Pass" p WHERE p."id" = e."passId" AND p."deletedAt" IS NULL)
-      WHERE w."organizationId" = ${scope.organizationId} AND w."deletedAt" IS NULL${walletFilter}
-      GROUP BY w."id"`
+      WHERE w."organizationId" = ${scope.organizationId}${walletFilter}
+      GROUP BY w."id"
+      -- Una wallet eliminada sigue apareciendo en los periodos en que generó ingresos.
+      HAVING w."deletedAt" IS NULL OR COUNT(e."id") > 0`
     return rows
   }
 

@@ -111,9 +111,10 @@ export interface AnalyticsRepository {
   getOrgEventBreakdown(organizationId: string, range: AnalyticsRange): Promise<EventBreakdownItem[]>
   /** Resumen de tiers de la org. Solo relevante si hay upgrades configurados. */
   getOrgTierSummary(organizationId: string, range: AnalyticsRange): Promise<OrgTierSummary>
-  getWalletSummary(walletId: string, organizationId: string): Promise<WalletSummary>
+  /** Pases (estado actual) y escaneos/canjes del periodo. */
+  getWalletSummary(walletId: string, range: AnalyticsRange): Promise<WalletSummary>
   getWalletChartByDay(walletId: string, range: AnalyticsRange): Promise<DayCount[]>
-  getWalletInsights(walletId: string): Promise<WalletInsights>
+  getWalletInsights(walletId: string, range: AnalyticsRange): Promise<WalletInsights>
   /** Métricas por nivel (tier). Solo relevante para wallets con upgrades configurados. */
   getWalletTierBreakdown(walletId: string): Promise<WalletTierBreakdown>
 }

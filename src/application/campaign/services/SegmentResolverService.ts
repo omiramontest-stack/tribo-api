@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client'
 import type { Pass } from '../../../domain/pass/entities/Pass.js'
 import type { PassData } from '../../../domain/pass/entities/PassData.js'
 import type { Segment } from '../../../domain/campaign/entities/Segment.js'
+import { REDEEM_EVENT_TYPES } from '../../../domain/analytics/eventGroups.js'
 
 type RawPass = {
   id: string; walletId: string; token: string; firstName: string
@@ -104,7 +105,7 @@ export class SegmentResolverService {
       }
 
       case 'never_redeemed': {
-        const redeemTypes = ['stamp_redeemed', 'points_redeemed', 'cashback_redeemed']
+        const redeemTypes = [...REDEEM_EVENT_TYPES]
         if (segment.walletId) {
           const rows = await this._db.$queryRaw<RawPass[]>`
             SELECT p.* FROM "Pass" p
@@ -115,7 +116,7 @@ export class SegmentResolverService {
               AND w."deletedAt" IS NULL
               AND NOT EXISTS (
                 SELECT 1 FROM "PassEvent" e
-                WHERE e."passId" = p.id AND e."type" = ANY(${redeemTypes})
+                WHERE e."passId" = p.id AND e."type"::text = ANY(${redeemTypes}::text[])
               )`
           return rows.map(toPass)
         }
@@ -128,7 +129,7 @@ export class SegmentResolverService {
             AND w."deletedAt" IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM "PassEvent" e
-              WHERE e."passId" = p.id AND e."type" = ANY(${redeemTypes})
+              WHERE e."passId" = p.id AND e."type"::text = ANY(${redeemTypes}::text[])
             )`
         return rows.map(toPass)
       }
