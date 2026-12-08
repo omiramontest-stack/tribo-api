@@ -15,6 +15,9 @@ const DAY_MS = 86_400_000
  */
 const EXTENDABLE_TYPES = new Set<PassData['type']>(['stamps', 'points', 'cashback'])
 
+/** Tipos prepagados cuya vigencia se reinicia en cada recarga: recargar es una venta nueva. */
+const RENEWS_ON_RELOAD = new Set<PassData['type']>(['giftcard'])
+
 export function passExpiresAt(data: PassData): string | null {
   return 'expiresAt' in data ? (data.expiresAt ?? null) : null
 }
@@ -42,4 +45,22 @@ export function extendExpiredPass(data: PassData, rules: WalletRules, now: Date 
     previousExpiresAt: passExpiresAt(data)!,
     expiresAt: new Date(now.getTime() + days * DAY_MS).toISOString(),
   }
+}
+
+/**
+ * Al recargar una gift card su vigencia vuelve a contar desde hoy (`now + expiresInDays`),
+ * esté vigente o caducada. Nunca acorta una fecha más lejana.
+ *
+ * Devuelve `null` cuando no aplica: tipo no recargable, wallet sin días de vigencia o
+ * tarjeta emitida sin vencimiento (no se le impone uno al recargarla).
+ */
+export function renewOnReload(data: PassData, rules: WalletRules, now: Date = new Date()): ExpiryExtension | null {
+  if (!RENEWS_ON_RELOAD.has(data.type)) return null
+  const previousExpiresAt = passExpiresAt(data)
+  const days = 'expiresInDays' in rules ? rules.expiresInDays : null
+  if (!previousExpiresAt || !days) return null
+
+  const renewed = new Date(now.getTime() + days * DAY_MS)
+  if (renewed <= new Date(previousExpiresAt)) return null
+  return { previousExpiresAt, expiresAt: renewed.toISOString() }
 }

@@ -19,7 +19,7 @@ import { AppError } from '../../common/AppError.js'
 import { sendPassUpdateNotification } from '../../../infrastructure/apple/ApnsService.js'
 import { updateGoogleWalletObject } from '../../../infrastructure/google/GoogleWalletService.js'
 import type { PassEventType } from '../../../domain/analytics/entities/PassEvent.js'
-import { extendExpiredPass, type ExpiryExtension } from '../../../domain/pass/passExpiry.js'
+import { extendExpiredPass, renewOnReload, type ExpiryExtension } from '../../../domain/pass/passExpiry.js'
 import { VisitRuleError, purchaseAmountForVisit, stampsForScan } from '../../../domain/pass/visitRules.js'
 
 function roundCents(value: number): number {
@@ -68,8 +68,8 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, UpdateP
     if (purchaseAmount !== null) result.eventMetadata = { ...result.eventMetadata, purchaseAmount }
 
     // La caducidad no es un impedimento: una visita sobre un pase de lealtad caducado
-    // lo reactiva con una vigencia nueva, y queda registrado en el evento.
-    const expiryExtended = extendExpiredPass(result.updatedData, effectiveWallet.rules)
+    // lo reactiva y una recarga de gift card reinicia su vigencia; queda registrado en el evento.
+    const expiryExtended = this.resolveExpiryExtension(dto.action, result.updatedData, effectiveWallet.rules)
     if (expiryExtended) {
       result.updatedData = { ...result.updatedData, expiresAt: expiryExtended.expiresAt } as PassData
       result.eventMetadata = { ...result.eventMetadata, expiryExtended }
@@ -82,6 +82,10 @@ export class UpdatePassDataUseCase implements UseCase<UpdatePassDataDto, UpdateP
     await this.dispatchUpdates(updated, effectiveWallet, dto, result)
 
     return { pass: updated, wallet: effectiveWallet, expiryExtended }
+  }
+
+  private resolveExpiryExtension(action: UpdatePassDataDto['action'], data: PassData, rules: Wallet['rules']): ExpiryExtension | null {
+    return action === 'add_giftcard' ? renewOnReload(data, rules) : extendExpiredPass(data, rules)
   }
 
   private async validateAccess(wallet: Wallet, dto: UpdatePassDataDto): Promise<void> {
