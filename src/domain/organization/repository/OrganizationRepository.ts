@@ -31,7 +31,9 @@ export interface OrganizationRepository {
   addMember(member: OrganizationMember): Promise<OrganizationMember>
   findMembers(organizationId: string): Promise<OrganizationMember[]>
   findMemberById(memberId: string): Promise<OrganizationMember | null>
+  /** Miembro de un negocio activo (en uno archivado no hay miembros hasta restaurarlo). */
   isMember(adminId: string, organizationId: string): Promise<boolean>
+  /** Rol en un negocio activo; `null` si no es miembro o el negocio está archivado. */
   getMemberRole(adminId: string, organizationId: string): Promise<MemberRole | null>
   isEmailAlreadyMember(email: string, organizationId: string): Promise<boolean>
   updateMemberRole(memberId: string, role: MemberRole): Promise<OrganizationMember>

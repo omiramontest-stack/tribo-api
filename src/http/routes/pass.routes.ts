@@ -17,6 +17,7 @@ import type { UnarchivePassUseCase } from '../../application/pass/useCases/Unarc
 import type { CreatePassDownloadLinkUseCase } from '../../application/pass/useCases/CreatePassDownloadLinkUseCase.js'
 import type { GetPassDownloadLinkStatusUseCase } from '../../application/pass/useCases/GetPassDownloadLinkStatusUseCase.js'
 import { authenticate, requireOrgContext, isValidAdminRequest } from '../middlewares/authenticate.js'
+import { isOrganizationActive, sendPassOrganizationGone } from '../utils/organizationStatus.js'
 import { generateGoogleWalletUrl } from '../../infrastructure/google/GoogleWalletService.js'
 import { buildStampsHeroImage } from '../../infrastructure/apple/assets/StampsStripGenerator.js'
 import type { StampsRules } from '../../domain/wallet/entities/WalletRules.js'
@@ -107,12 +108,15 @@ ${image ? `<meta property="og:image" content="${image}">` : ''}
       if (dlToken) {
         const { expiresAt } = await validateDownloadToken.run(dlToken)
         const pass = await getPassByToken.run(token)
+        if (!(await isOrganizationActive(request, pass.wallet.organizationId))) return sendPassOrganizationGone(reply)
         return reply.send({ ...pass, dlExpiresAt: expiresAt })
       }
 
       if (!isValidAdminRequest(request)) return reply.code(401).send({ error: 'UNAUTHORIZED' })
 
-      reply.send(await getPassByToken.run(token))
+      const pass = await getPassByToken.run(token)
+      if (!(await isOrganizationActive(request, pass.wallet.organizationId))) return sendPassOrganizationGone(reply)
+      reply.send(pass)
     })
 
     // Public — stamp strip image for Google Wallet heroImage (no PII returned, only PNG)

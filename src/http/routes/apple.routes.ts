@@ -16,6 +16,7 @@ import { isGeofenceCurrentlyActive } from '../../application/wallet/utils/geofen
 import { logger } from '../../infrastructure/logger/logger.js'
 import { generateGoogleWalletUrl } from '../../infrastructure/google/GoogleWalletService.js'
 import { isValidAdminRequest } from '../middlewares/authenticate.js'
+import { isOrganizationActive, sendPassOrganizationGone } from '../utils/organizationStatus.js'
 
 /**
  * Valida el header "Authorization: ApplePass <authToken>" del protocolo Apple PassKit.
@@ -146,6 +147,7 @@ export function appleRoutes(
 
       const wallet = await walletRepo.findById(pass.walletId)
       if (!wallet) return reply.code(404).send({ error: 'Wallet not found' })
+      if (!(await isOrganizationActive(request, wallet.organizationId))) return sendPassOrganizationGone(reply)
 
       const effectiveWallet = await effectiveWalletResolver.resolve(wallet, pass)
       const now = new Date()
@@ -179,6 +181,7 @@ export function appleRoutes(
 
       const wallet = await walletRepo.findById(pass.walletId)
       if (!wallet) return reply.code(404).send({ error: 'Wallet not found' })
+      if (!(await isOrganizationActive(request, wallet.organizationId))) return sendPassOrganizationGone(reply)
 
       const effectiveWallet = await effectiveWalletResolver.resolve(wallet, pass)
       const now = new Date()

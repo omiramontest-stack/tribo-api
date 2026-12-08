@@ -65,16 +65,15 @@ export class OrganizationPrismaRepository implements OrganizationRepository {
     return rows.map(r => this._toMember({ ...r, email: r.admin.email }))
   }
 
+  /** Solo negocios activos: en uno archivado nadie es miembro hasta que se restaure. */
   async isMember(adminId: string, organizationId: string): Promise<boolean> {
-    const row = await this._db.organizationMember.findUnique({
-      where: { organizationId_adminId: { organizationId, adminId } },
-    })
-    return row !== null
+    return (await this.getMemberRole(adminId, organizationId)) !== null
   }
 
   async getMemberRole(adminId: string, organizationId: string): Promise<MemberRole | null> {
-    const row = await this._db.organizationMember.findUnique({
-      where: { organizationId_adminId: { organizationId, adminId } },
+    const row = await this._db.organizationMember.findFirst({
+      where: { organizationId, adminId, deletedAt: null, organization: { deletedAt: null } },
+      select: { role: true },
     })
     return row ? (row.role as MemberRole) : null
   }

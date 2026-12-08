@@ -118,7 +118,12 @@ model Organization {
   /// Plan compartido: negocio que paga el plan de este (null = paga el suyo propio).
   billingOrganizationId    String?
   createdAt                DateTime             @default(now())
+  /// Fecha de archivado (soft delete). El dueño puede restaurarlo durante la gracia.
   deletedAt                DateTime?
+  /// Admin que archivó el negocio.
+  archivedBy               String?
+  /// Motivo opcional que dio el dueño al archivar.
+  archiveReason            String?
   billingOrganization      Organization?        @relation("SharedPlan", fields: [billingOrganizationId], references: [id], onDelete: SetNull)
   includedOrganizations    Organization[]       @relation("SharedPlan")
   members           OrganizationMember[]

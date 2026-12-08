@@ -1,4 +1,5 @@
 import Stripe from 'stripe'
+import type { SubscriptionRenewalGateway } from '../../../application/organization/ports.js'
 
 export interface StripeWebhookPayload {
   id: string
@@ -25,7 +26,7 @@ export interface PaymentParams extends CheckoutParams {
   packId: string
 }
 
-export class StripeService {
+export class StripeService implements SubscriptionRenewalGateway {
   /** Singleton Stripe client — instantiated once at construction time.
    *  Avoids creating a new TCP connection (and re-reading env) on every method call. */
   private readonly _stripe: Stripe
@@ -94,6 +95,11 @@ export class StripeService {
       type: event.type,
       data: event.data.object as unknown as Record<string, unknown>,
     }
+  }
+
+  /** `true`: la suscripción termina al final del periodo pagado; `false`: vuelve a renovarse. */
+  async setCancelAtPeriodEnd(stripeSubscriptionId: string, cancel: boolean): Promise<void> {
+    await this._stripe.subscriptions.update(stripeSubscriptionId, { cancel_at_period_end: cancel })
   }
 
   async createBillingPortalSession(customerId: string, returnUrl: string): Promise<string> {
