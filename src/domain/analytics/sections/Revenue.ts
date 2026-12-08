@@ -58,6 +58,8 @@ export interface WalletRevenue extends RevenueTotals {
   walletName: string
   currency: string
   hasEstimate: boolean
+  /** Wallet eliminada: solo aparece en los periodos en que generó ingresos o costos. */
+  deleted: boolean
 }
 
 export interface RevenueSection {
@@ -100,6 +102,7 @@ function walletTotals(row: WalletRevenueRow): WalletRevenue {
     walletName: row.walletName,
     currency: walletCurrency(row, settings.currency),
     hasEstimate: settings.averageTicket !== null,
+    deleted: row.walletDeleted,
   }
 }
 
@@ -145,8 +148,13 @@ function primaryCurrency(wallets: WalletRevenue[], fallback: string): string {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? fallback
 }
 
+/** Una wallet eliminada sin dinero en el periodo no aporta nada: no se muestra. */
+function isVisible(wallet: WalletRevenue): boolean {
+  return !wallet.deleted || wallet.totalRevenue > 0 || wallet.programCost > 0
+}
+
 export function computeRevenue(current: WalletRevenueRow[], previous: WalletRevenueRow[], fallbackCurrency: string): RevenueSection {
-  const byWallet = current.map(walletTotals)
+  const byWallet = current.map(walletTotals).filter(isVisible)
   const liveWallets = current.filter(r => !r.walletDeleted)
   const settingsList = liveWallets.map(r => resolveWalletSettings(r.settings))
   return {
