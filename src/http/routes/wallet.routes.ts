@@ -207,12 +207,12 @@ export function walletRoutes(
       const body = settingsSchema.safeParse(request.body)
       if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
 
-      reply.send(await updateWalletSettings.run({
+      reply.send(presentWallet(await updateWalletSettings.run({
         walletId: id,
         organizationId: orgId,
         adminId: request.admin.adminId,
         changes: body.data,
-      }))
+      })))
     })
 
     app.delete('/organizations/:orgId/wallets/:id', async (request, reply) => {
