@@ -4,6 +4,7 @@ import type { Subscription } from '../../../domain/billing/entities/Subscription
 import { GRACE_PERIOD_DAYS } from '../../../domain/billing/activePlan.js'
 import type { SharedPlanSummary } from '../../../domain/billing/sharedPlan.js'
 import type { GetSharedPlanUseCase } from './GetSharedPlanUseCase.js'
+import type { GetPlanUsageUseCase, PlanUsage } from './GetPlanUsageUseCase.js'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -26,21 +27,27 @@ export interface BillingStatus {
   trialInfo: TrialInfo | null
   /** Plan compartido: quién paga y qué negocios incluye. */
   sharedPlan: SharedPlanSummary
+  /** Uso del plan: wallets compartidas entre todos los negocios del plan. */
+  usage: PlanUsage
 }
 
 export class GetBillingStatusUseCase {
   constructor(
     private readonly _billingRepo: BillingRepository,
     private readonly _getSharedPlan: GetSharedPlanUseCase,
+    private readonly _getPlanUsage: GetPlanUsageUseCase,
   ) {}
 
   async run(organizationId: string): Promise<BillingStatus> {
     // Un negocio incluido en un plan compartido muestra la suscripción del que paga.
-    const sharedPlan = await this._getSharedPlan.run(organizationId)
+    const [sharedPlan, usage] = await Promise.all([
+      this._getSharedPlan.run(organizationId),
+      this._getPlanUsage.run(organizationId),
+    ])
     const subscription = await this._billingRepo.findSubscriptionByOrg(sharedPlan.payerOrganizationId)
 
     if (!subscription) {
-      return { subscription: null, plan: null, smsCredits: 0, isActive: false, gracePeriod: null, trialInfo: null, sharedPlan }
+      return { subscription: null, plan: null, smsCredits: 0, isActive: false, gracePeriod: null, trialInfo: null, sharedPlan, usage }
     }
 
     const allPlans = await this._billingRepo.findAllActivePlans()
@@ -71,6 +78,6 @@ export class GetBillingStatusUseCase {
       }
     }
 
-    return { subscription, plan, smsCredits, isActive, gracePeriod, trialInfo, sharedPlan }
+    return { subscription, plan, smsCredits, isActive, gracePeriod, trialInfo, sharedPlan, usage }
   }
 }

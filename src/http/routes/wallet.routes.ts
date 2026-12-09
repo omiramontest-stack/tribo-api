@@ -10,14 +10,14 @@ import type { GetWalletsUseCase } from '../../application/wallet/useCases/GetWal
 import type { GetWalletByIdUseCase } from '../../application/wallet/useCases/GetWalletByIdUseCase.js'
 import type { DeleteWalletUseCase } from '../../application/wallet/useCases/DeleteWalletUseCase.js'
 import type { UpdateWalletUseCase } from '../../application/wallet/useCases/UpdateWalletUseCase.js'
-import type { WalletRepository } from '../../domain/wallet/repository/WalletRepository.js'
 import type { StampIcon } from '../../domain/wallet/entities/WalletRules.js'
 import { authenticate, requireOrgContext } from '../middlewares/authenticate.js'
-import type { PlanGuard } from '../middlewares/checkPlan.js'
 import { MAX_GIFTCARD_PRESETS, normalizePresetAmounts } from '../../domain/pass/giftcardIssuance.js'
 import { presentWallet } from '../utils/walletPresenter.js'
 import { standardWalletTerms } from '../../domain/wallet/walletTerms.js'
 import type { Wallet } from '../../domain/wallet/entities/Wallet.js'
+import type { GetPlanUsageUseCase } from '../../application/billing/useCases/GetPlanUsageUseCase.js'
+import { assertCanCreateWallet, PlanLimitError } from '../../domain/billing/planUsage.js'
 
 /** Catálogo completo de íconos de sello disponibles. */
 export const STAMP_ICONS = [
@@ -147,9 +147,8 @@ export function walletRoutes(
   getWalletById: GetWalletByIdUseCase,
   deleteWallet: DeleteWalletUseCase,
   updateWallet: UpdateWalletUseCase,
-  walletRepo: WalletRepository,
-  planGuard: PlanGuard,
   updateWalletSettings: UpdateWalletSettingsUseCase,
+  getPlanUsage: GetPlanUsageUseCase,
 ) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', authenticate)
@@ -185,13 +184,16 @@ export function walletRoutes(
       const body = createSchema.safeParse(request.body)
       if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
 
-      const currentCount = await walletRepo.countByOrganizationId(request.admin.organizationId!)
-      const { allowed, max } = await planGuard.checkWalletLimit(request.admin.organizationId!, currentCount)
-      if (!allowed) {
-        return reply.code(403).send({
-          error: 'WALLET_LIMIT_REACHED',
-          message: `Your plan allows up to ${max} wallet${max === 1 ? '' : 's'}`,
-        })
+      // Cupo compartido: cuentan las wallets de todos los negocios del plan.
+      const usage = await getPlanUsage.run(request.admin.organizationId!)
+      if (usage.wallets.max === 0) {
+        return reply.code(403).send({ error: 'SUBSCRIPTION_REQUIRED', message: 'Necesitas un plan activo para crear wallets' })
+      }
+      try {
+        assertCanCreateWallet(usage.wallets, usage.sharedAcrossBusinesses)
+      } catch (error) {
+        if (error instanceof PlanLimitError) return reply.code(403).send({ error: error.code, message: error.message })
+        throw error
       }
 
       reply.code(201).send(presentWallet(

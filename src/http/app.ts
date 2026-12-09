@@ -120,6 +120,7 @@ import { StripeService } from '../infrastructure/billing/stripe/StripeService.js
 import { CreateTrialUseCase } from '../application/billing/useCases/CreateTrialUseCase.js'
 import { GetBillingStatusUseCase } from '../application/billing/useCases/GetBillingStatusUseCase.js'
 import { GetSharedPlanUseCase } from '../application/billing/useCases/GetSharedPlanUseCase.js'
+import { GetPlanUsageUseCase } from '../application/billing/useCases/GetPlanUsageUseCase.js'
 import { SharedPlanPrismaRepository } from '../infrastructure/billing/repository/SharedPlanPrismaRepository.js'
 import { CreateCheckoutSessionUseCase } from '../application/billing/useCases/CreateCheckoutSessionUseCase.js'
 import { BuyCreditsUseCase } from '../application/billing/useCases/BuyCreditsUseCase.js'
@@ -200,6 +201,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const billingRepo = new BillingPrismaRepository(prisma)
   const sharedPlanRepo = new SharedPlanPrismaRepository(prisma)
   const getSharedPlan = new GetSharedPlanUseCase(billingRepo, sharedPlanRepo)
+  const getPlanUsage = new GetPlanUsageUseCase(billingRepo, sharedPlanRepo)
   const planGuard = createPlanGuard(billingRepo, sharedPlanRepo)
   const brandingResolver = new BrandingResolver(planGuard)
 
@@ -304,7 +306,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
 
   // Billing
   const stripeService = new StripeService()
-  const getBillingStatus = new GetBillingStatusUseCase(billingRepo, getSharedPlan)
+  const getBillingStatus = new GetBillingStatusUseCase(billingRepo, getSharedPlan, getPlanUsage)
   const createCheckout = new CreateCheckoutSessionUseCase(billingRepo, stripeService)
   const buyCredits = new BuyCreditsUseCase(billingRepo, stripeService)
   const handleWebhook = new HandleStripeWebhookUseCase(billingRepo, stripeService)
@@ -340,7 +342,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   app.register(onboardingRoutes(getOnboardingProgress))
   app.register(organizationRoutes(getMyOrganizations, getMembers, inviteUser, getInvitation, acceptInvitation, updateOrganization, updateMemberRole, removeMember, createOrganization, archiveOrganization, restoreOrganization, getArchivedOrganizations))
   const updateWalletSettings = new UpdateWalletSettingsUseCase(walletRepo, orgRepo)
-  app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, walletRepo, planGuard, updateWalletSettings))
+  app.register(walletRoutes(createWallet, getWallets, getWalletById, deleteWallet, updateWallet, updateWalletSettings, getPlanUsage))
   app.register(geofenceRoutes(getGeofences, createGeofence, updateGeofence, deleteGeofence))
   app.register(walletTierRoutes(listWalletTiers, createWalletTier, updateWalletTier, deleteWalletTier))
   app.register(passRoutes(generatePass, getPassByToken, getPassesByWallet, updatePassData, deletePass, scanDaypass, getCashbackTransactions, getScannedDaypasses, sendPassLink, validateDownloadToken, passRepo, planGuard, sendPassWhatsApp, renewPass, unarchivePass, createDownloadLink, getDownloadLinkStatus))

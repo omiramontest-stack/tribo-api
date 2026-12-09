@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import type { CreateIncludedOrganizationParams, SharedPlanRepository } from '../../../domain/billing/repository/SharedPlanRepository.js'
 import type { PlanOrganization } from '../../../domain/billing/sharedPlan.js'
+import type { OrganizationWalletCount } from '../../../domain/billing/planUsage.js'
 import type { Organization } from '../../../domain/organization/entities/Organization.js'
 import { toOrganization } from '../../organization/repository/OrganizationPrismaRepository.js'
 
@@ -28,6 +29,17 @@ export class SharedPlanPrismaRepository implements SharedPlanRepository {
     return [...rows]
       .sort((a, b) => Number(b.id === payerOrganizationId) - Number(a.id === payerOrganizationId))
       .map(({ id, name }) => ({ id, name }))
+  }
+
+  async countWalletsByOrganization(payerOrganizationId: string): Promise<OrganizationWalletCount[]> {
+    const organizations = await this.findPlanOrganizations(payerOrganizationId)
+    const counts = await this._db.wallet.groupBy({
+      by: ['organizationId'],
+      where: { deletedAt: null, organizationId: { in: organizations.map(o => o.id) } },
+      _count: { _all: true },
+    })
+    const byOrganization = new Map(counts.map(c => [c.organizationId, c._count._all]))
+    return organizations.map(o => ({ organizationId: o.id, name: o.name, wallets: byOrganization.get(o.id) ?? 0 }))
   }
 
   async createIncludedOrganization(p: CreateIncludedOrganizationParams): Promise<Organization> {
