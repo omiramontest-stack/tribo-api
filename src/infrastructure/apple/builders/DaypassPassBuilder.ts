@@ -4,7 +4,7 @@ import type { DaypassRules } from '../../../domain/wallet/entities/WalletRules.j
 import type { Geofence } from '../../../domain/wallet/entities/Geofence.js'
 import { buildBasePassJson, type PassBuilder } from './PassBuilder.js'
 import { buildDaypassStripSet } from '../assets/DaypassStripGenerator.js'
-import { fullName, formatLongDate, businessRulesBackField } from '../utils/passFieldUtils.js'
+import { fullName, formatLongDate, termsBackField } from '../utils/passFieldUtils.js'
 import type { RecentTransaction } from '../utils/passFieldUtils.js'
 
 export class DaypassPassBuilder implements PassBuilder {
@@ -28,7 +28,7 @@ export class DaypassPassBuilder implements PassBuilder {
         backFields: [
           { key: 'info', label: 'Acceso', value: 'Pase de un solo uso. Presenta este código QR en la entrada.' },
           { key: 'venue_detail', label: 'Sede', value: rules.venue },
-          ...businessRulesBackField(wallet.businessRules),
+          ...termsBackField(wallet),
         ],
       },
     }

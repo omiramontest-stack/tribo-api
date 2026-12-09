@@ -29,6 +29,7 @@ import {
 import type { PassRepository } from '../../domain/pass/repository/PassRepository.js'
 import type { PlanGuard } from '../middlewares/checkPlan.js'
 import { parsePagination } from '../../application/common/Pagination.js'
+import { presentWallet } from '../utils/walletPresenter.js'
 
 const generateSchema = z.object({
   firstName: z.string().min(1),
@@ -111,14 +112,14 @@ ${image ? `<meta property="og:image" content="${image}">` : ''}
         const { expiresAt } = await validateDownloadToken.run(dlToken)
         const pass = await getPassByToken.run(token)
         if (!(await isOrganizationActive(request, pass.wallet.organizationId))) return sendPassOrganizationGone(reply)
-        return reply.send({ ...pass, dlExpiresAt: expiresAt })
+        return reply.send({ ...pass, wallet: presentWallet(pass.wallet), dlExpiresAt: expiresAt })
       }
 
       if (!isValidAdminRequest(request)) return reply.code(401).send({ error: 'UNAUTHORIZED' })
 
       const pass = await getPassByToken.run(token)
       if (!(await isOrganizationActive(request, pass.wallet.organizationId))) return sendPassOrganizationGone(reply)
-      reply.send(pass)
+      reply.send({ ...pass, wallet: presentWallet(pass.wallet) })
     })
 
     // Public — stamp strip image for Google Wallet heroImage (no PII returned, only PNG)

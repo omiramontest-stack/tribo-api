@@ -1,4 +1,5 @@
 import { socialProfileUrl, type SocialNetwork } from '../../../domain/wallet/socialProfiles.js'
+import { walletTerms, type WalletTermsSource } from '../../../domain/wallet/walletTerms.js'
 export type RecentTransaction = { label: string; value: string }
 
 export type PassField = {
@@ -20,10 +21,9 @@ export function campaignMessageBackField(passData: Record<string, unknown>): Pas
   return [{ key: 'campaign_msg', label: 'Último mensaje', value: msg, changeMessage: '%@' }]
 }
 
-/** Devuelve un backField con las reglas del negocio, o array vacío si no hay. */
-export function businessRulesBackField(businessRules: string | null | undefined): PassField[] {
-  if (!businessRules?.trim()) return []
-  return [{ key: 'business_rules', label: 'Términos y condiciones', value: businessRules }]
+/** Términos y condiciones del reverso: siempre presentes (los del negocio o los estándar). */
+export function termsBackField(wallet: WalletTermsSource): PassField[] {
+  return [{ key: 'business_rules', label: 'Términos y condiciones', value: walletTerms(wallet) }]
 }
 
 /**
@@ -53,7 +53,7 @@ export function themeBackFields(back: {
     .map(([key, label, value]) => ({ key, label, value }))
 }
 
-export { formatMoney as formatCurrency } from '../../wallet/formatMoney.js'
+export { formatMoney as formatCurrency } from '../../../domain/wallet/formatMoney.js'
 
 export function formatDate(isoDate: string, locale = 'es-MX'): string {
   return new Date(isoDate).toLocaleDateString(locale)

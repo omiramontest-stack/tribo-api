@@ -4,7 +4,7 @@ import type { MembershipData } from '../../../domain/pass/entities/PassData.js'
 import type { MembershipRules } from '../../../domain/wallet/entities/WalletRules.js'
 import type { Geofence } from '../../../domain/wallet/entities/Geofence.js'
 import { buildBasePassJson, type PassBuilder } from './PassBuilder.js'
-import { txBackFields, businessRulesBackField, campaignMessageBackField, fullName, formatDate, type RecentTransaction } from '../utils/passFieldUtils.js'
+import { txBackFields, termsBackField, campaignMessageBackField, fullName, formatDate, type RecentTransaction } from '../utils/passFieldUtils.js'
 import { fetchImageBuffer } from '../utils/imageUtils.js'
 
 export class MembershipPassBuilder implements PassBuilder {
@@ -38,7 +38,7 @@ export class MembershipPassBuilder implements PassBuilder {
           { key: 'since_detail', label: 'Miembro desde', value: sinceValue },
           { key: 'expires_detail', label: 'Vencimiento', value: expiresValue },
           ...txBackFields(txs.slice(0, 1).map(tx => ({ label: 'Última renovación', value: tx.value }))),
-          ...businessRulesBackField(wallet.businessRules),
+          ...termsBackField(wallet),
           ...campaignMessageBackField(data as unknown as Record<string, unknown>),
         ],
       },

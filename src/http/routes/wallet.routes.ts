@@ -15,6 +15,7 @@ import type { StampIcon } from '../../domain/wallet/entities/WalletRules.js'
 import { authenticate, requireOrgContext } from '../middlewares/authenticate.js'
 import type { PlanGuard } from '../middlewares/checkPlan.js'
 import { MAX_GIFTCARD_PRESETS, normalizePresetAmounts } from '../../domain/pass/giftcardIssuance.js'
+import { presentWallet } from '../utils/walletPresenter.js'
 
 /** Catálogo completo de íconos de sello disponibles. */
 export const STAMP_ICONS = [
@@ -150,13 +151,14 @@ export function walletRoutes(
     app.get('/organizations/:orgId/wallets', async (request, reply) => {
       const { orgId } = request.params as { orgId: string }
       if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
-      reply.send(await getWallets.run({ organizationId: request.admin.organizationId!, adminId: request.admin.adminId }))
+      const wallets = await getWallets.run({ organizationId: request.admin.organizationId!, adminId: request.admin.adminId })
+      reply.send(wallets.map(presentWallet))
     })
 
     app.get('/organizations/:orgId/wallets/:id', async (request, reply) => {
       const { orgId, id } = request.params as { orgId: string; id: string }
       if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
-      reply.send(await getWalletById.run({ id, adminId: request.admin.adminId, organizationId: request.admin.organizationId! }))
+      reply.send(presentWallet(await getWalletById.run({ id, adminId: request.admin.adminId, organizationId: request.admin.organizationId! })))
     })
 
     app.post('/organizations/:orgId/wallets', async (request, reply) => {
@@ -175,9 +177,9 @@ export function walletRoutes(
         })
       }
 
-      reply.code(201).send(
+      reply.code(201).send(presentWallet(
         await createWallet.run({ ...body.data, organizationId: request.admin.organizationId!, adminId: request.admin.adminId }),
-      )
+      ))
     })
 
     app.put('/organizations/:orgId/wallets/:id', async (request, reply) => {
@@ -187,14 +189,14 @@ export function walletRoutes(
       const body = updateSchema.safeParse(request.body)
       if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
 
-      reply.send(
+      reply.send(presentWallet(
         await updateWallet.run({
           id,
           organizationId: request.admin.organizationId!,
           adminId: request.admin.adminId,
           ...body.data,
         }),
-      )
+      ))
     })
 
     // Configuración operativa (escaneo y ganancias): no modifica el diseño de los pases.
@@ -205,12 +207,12 @@ export function walletRoutes(
       const body = settingsSchema.safeParse(request.body)
       if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
 
-      reply.send(await updateWalletSettings.run({
+      reply.send(presentWallet(await updateWalletSettings.run({
         walletId: id,
         organizationId: orgId,
         adminId: request.admin.adminId,
         changes: body.data,
-      }))
+      })))
     })
 
     app.delete('/organizations/:orgId/wallets/:id', async (request, reply) => {
