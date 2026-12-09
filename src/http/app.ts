@@ -121,11 +121,13 @@ import { CreateTrialUseCase } from '../application/billing/useCases/CreateTrialU
 import { GetBillingStatusUseCase } from '../application/billing/useCases/GetBillingStatusUseCase.js'
 import { GetSharedPlanUseCase } from '../application/billing/useCases/GetSharedPlanUseCase.js'
 import { GetPlanUsageUseCase } from '../application/billing/useCases/GetPlanUsageUseCase.js'
+import { GetPublicPricingUseCase } from '../application/billing/useCases/GetPublicPricingUseCase.js'
 import { SharedPlanPrismaRepository } from '../infrastructure/billing/repository/SharedPlanPrismaRepository.js'
 import { CreateCheckoutSessionUseCase } from '../application/billing/useCases/CreateCheckoutSessionUseCase.js'
 import { BuyCreditsUseCase } from '../application/billing/useCases/BuyCreditsUseCase.js'
 import { HandleStripeWebhookUseCase } from '../application/billing/useCases/HandleStripeWebhookUseCase.js'
 import { billingRoutes } from './routes/billing.routes.js'
+import { publicPricingRoutes } from './routes/publicPricing.routes.js'
 import { createPlanGuard, invalidatePlanCache } from './middlewares/checkPlan.js'
 import { BrandingResolver } from '../application/branding/BrandingResolver.js'
 
@@ -307,6 +309,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   // Billing
   const stripeService = new StripeService()
   const getBillingStatus = new GetBillingStatusUseCase(billingRepo, getSharedPlan, getPlanUsage)
+  const getPublicPricing = new GetPublicPricingUseCase(billingRepo)
   const createCheckout = new CreateCheckoutSessionUseCase(billingRepo, stripeService)
   const buyCredits = new BuyCreditsUseCase(billingRepo, stripeService)
   const handleWebhook = new HandleStripeWebhookUseCase(billingRepo, stripeService)
@@ -351,6 +354,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   app.register(analyticsRoutes(getOrgAnalytics, getWalletAnalytics, listActivity, getAnalyticsSections, getAnalyticsLayout, saveAnalyticsLayout))
   app.register(campaignRoutes(createCampaign, previewAudience, scheduleCampaign, cancelCampaign, getCampaigns, getCampaignById, getCampaignStats, planGuard))
   app.register(billingRoutes(getBillingStatus, createCheckout, buyCredits, handleWebhook, billingRepo, stripeService, sharedPlanRepo))
+  app.register(publicPricingRoutes(getPublicPricing))
 
   // ── Health check ──────────────────────────────────────────────────────────
   // Usado por load balancers / Kubernetes para liveness y readiness probes.
