@@ -16,6 +16,8 @@ import { authenticate, requireOrgContext } from '../middlewares/authenticate.js'
 import type { PlanGuard } from '../middlewares/checkPlan.js'
 import { MAX_GIFTCARD_PRESETS, normalizePresetAmounts } from '../../domain/pass/giftcardIssuance.js'
 import { presentWallet } from '../utils/walletPresenter.js'
+import { standardWalletTerms } from '../../domain/wallet/walletTerms.js'
+import type { Wallet } from '../../domain/wallet/entities/Wallet.js'
 
 /** Catálogo completo de íconos de sello disponibles. */
 export const STAMP_ICONS = [
@@ -102,6 +104,11 @@ export const themeSchema = z.object({
   }).optional(),
 })
 
+const standardTermsSchema = z.object({
+  businessName: z.string().trim().min(1).max(120),
+  rules: rulesSchema,
+})
+
 const createSchema = z.object({
   type: z.enum(['stamps', 'membership', 'points', 'cashback', 'daypass', 'bundle', 'giftcard', 'coupon']),
   businessName: z.string().min(1),
@@ -159,6 +166,16 @@ export function walletRoutes(
       const { orgId, id } = request.params as { orgId: string; id: string }
       if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
       reply.send(presentWallet(await getWalletById.run({ id, adminId: request.admin.adminId, organizationId: request.admin.organizationId! })))
+    })
+
+    // Términos estándar para la vista previa del editor (wallet aún sin guardar o con reglas
+    // modificadas). Cálculo puro: no lee ni escribe nada.
+    app.post('/organizations/:orgId/wallets/standard-terms', async (request, reply) => {
+      const { orgId } = request.params as { orgId: string }
+      if (orgId !== request.admin.organizationId) return reply.code(403).send({ error: 'Forbidden' })
+      const body = standardTermsSchema.safeParse(request.body)
+      if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
+      reply.send({ standardTerms: standardWalletTerms(body.data as Pick<Wallet, 'businessName' | 'rules'>) })
     })
 
     app.post('/organizations/:orgId/wallets', async (request, reply) => {
