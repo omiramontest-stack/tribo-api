@@ -28,7 +28,7 @@ export interface CreateOrganizationDto {
  * Alta de un negocio:
  * - primer negocio del usuario → prueba gratuita propia;
  * - negocios adicionales → incluidos en el plan del negocio que paga, si hay cupo
- *   (prueba 1, Base 2, Pro 5) y quien lo pide es dueño de ese negocio.
+ *   (prueba y Base 1, Pro 3) y quien lo pide es dueño de ese negocio.
  */
 export class CreateOrganizationUseCase implements UseCase<CreateOrganizationDto, Organization> {
   constructor(

@@ -1,7 +1,8 @@
 /**
  * Plan compartido: un negocio paga ("pagador") y otros negocios del mismo dueño se
- * incluyen en su plan, hasta `maxOrganizations` (prueba 1, Base 2, Pro 5). Cada negocio
- * conserva los límites completos del plan (wallets, pases…); lo que se comparte es el pago.
+ * incluyen en su plan, hasta `maxOrganizations` (prueba y Base 1, Pro 3). Se comparte el
+ * pago y el cupo de wallets (ver planUsage.ts): entre todos los negocios no se pasa del
+ * límite del plan.
  *
  * Bajar de plan no bloquea negocios existentes: solo impide agregar más (`overLimit`).
  */
@@ -63,10 +64,9 @@ export function assertCanAddOrganization(summary: SharedPlanSummary, requesterIs
     throw new SharedPlanError('ONLY_OWNER_CAN_ADD_BUSINESS', 'Solo el dueño del negocio que paga el plan puede agregar negocios')
   }
   if (summary.available === 0) {
-    const plural = summary.maxOrganizations === 1 ? 'negocio' : 'negocios'
-    throw new SharedPlanError(
-      'ORGANIZATION_LIMIT_REACHED',
-      `Tu plan incluye ${summary.maxOrganizations} ${plural}. Sube de plan para agregar más.`,
-    )
+    const message = summary.maxOrganizations === 1
+      ? 'Tu plan incluye un solo negocio. Cámbiate a Pro para administrar varios negocios con un solo pago.'
+      : `Tu plan incluye ${summary.maxOrganizations} negocios. Sube de plan o archiva uno para agregar otro.`
+    throw new SharedPlanError('ORGANIZATION_LIMIT_REACHED', message)
   }
 }
