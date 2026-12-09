@@ -5,7 +5,7 @@ import type { CouponRules } from '../../../domain/wallet/entities/WalletRules.js
 import type { Geofence } from '../../../domain/wallet/entities/Geofence.js'
 import { buildBasePassJson, type PassBuilder } from './PassBuilder.js'
 import { buildGradientStripSet } from '../assets/GradientStripGenerator.js'
-import { fullName, formatDate, businessRulesBackField, campaignMessageBackField, type RecentTransaction } from '../utils/passFieldUtils.js'
+import { fullName, formatDate, termsBackField, campaignMessageBackField, type RecentTransaction } from '../utils/passFieldUtils.js'
 
 export class CouponPassBuilder implements PassBuilder {
   buildJson(wallet: Wallet, pass: Pass, _txs: RecentTransaction[], geofences?: Geofence[]): object {
@@ -43,7 +43,7 @@ export class CouponPassBuilder implements PassBuilder {
             value: data.expiresAt ? formatDate(data.expiresAt) : 'Sin vencimiento',
           },
           { key: 'info', label: 'Cómo usar', value: 'Presenta este código QR al momento del pago.' },
-          ...businessRulesBackField(wallet.businessRules),
+          ...termsBackField(wallet),
           ...campaignMessageBackField(data as unknown as Record<string, unknown>),
         ],
       },

@@ -3,7 +3,8 @@ import { GoogleAuth } from 'google-auth-library'
 import { socialProfileUrl } from '../../domain/wallet/socialProfiles.js'
 import jwt from 'jsonwebtoken'
 import { logger } from '../logger/logger.js'
-import { formatMoney } from '../wallet/formatMoney.js'
+import { formatMoney } from '../../domain/wallet/formatMoney.js'
+import { walletTerms } from '../../domain/wallet/walletTerms.js'
 import type { Wallet } from '../../domain/wallet/entities/Wallet.js'
 import type { Pass } from '../../domain/pass/entities/Pass.js'
 import type { Geofence } from '../../domain/wallet/entities/Geofence.js'
@@ -79,9 +80,7 @@ function buildLoyaltyClass(wallet: Wallet, geofences: Geofence[] = []) {
   const theme = resolveWalletTheme(wallet)
 
   const textModulesData: { header: string; body: string; id: string }[] = []
-  if (wallet.businessRules?.trim()) {
-    textModulesData.push({ header: 'Términos y condiciones', body: wallet.businessRules, id: 'business_rules' })
-  }
+  textModulesData.push({ header: 'Términos y condiciones', body: walletTerms(wallet), id: 'business_rules' })
 
   // Datos de contacto del theme → enlaces del reverso de la tarjeta.
   const contactLinks = [

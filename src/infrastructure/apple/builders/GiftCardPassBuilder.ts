@@ -5,7 +5,7 @@ import type { GiftCardRules } from '../../../domain/wallet/entities/WalletRules.
 import type { Geofence } from '../../../domain/wallet/entities/Geofence.js'
 import { buildBasePassJson, type PassBuilder } from './PassBuilder.js'
 import { buildGradientStripSet } from '../assets/GradientStripGenerator.js'
-import { txBackFields, businessRulesBackField, campaignMessageBackField, fullName, formatCurrency, formatDate, type RecentTransaction } from '../utils/passFieldUtils.js'
+import { txBackFields, termsBackField, campaignMessageBackField, fullName, formatCurrency, formatDate, type RecentTransaction } from '../utils/passFieldUtils.js'
 
 /**
  * Gift card: el saldo aparece una sola vez, grande sobre la franja. El encabezado (lo que
@@ -35,7 +35,7 @@ export class GiftCardPassBuilder implements PassBuilder {
           { key: 'initial',        label: 'Carga inicial', value: formatCurrency(data.initialBalance, rules.currency) },
           { key: 'expires_detail', label: 'Vencimiento',   value: expiresOn ?? 'Sin vencimiento' },
           ...txBackFields(txs),
-          ...businessRulesBackField(wallet.businessRules),
+          ...termsBackField(wallet),
           ...campaignMessageBackField(data as unknown as Record<string, unknown>),
         ],
       },
