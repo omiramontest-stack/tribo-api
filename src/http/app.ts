@@ -137,6 +137,7 @@ import { GetSupportContextUseCase } from '../application/support/useCases/GetSup
 import { SearchCustomersUseCase } from '../application/support/useCases/SearchCustomersUseCase.js'
 import { StartSupportSessionUseCase } from '../application/support/useCases/StartSupportSessionUseCase.js'
 import { EndSupportSessionUseCase } from '../application/support/useCases/EndSupportSessionUseCase.js'
+import { SwitchSupportOrganizationUseCase } from '../application/support/useCases/SwitchSupportOrganizationUseCase.js'
 import { ResolveSupportSessionUseCase } from '../application/support/useCases/ResolveSupportSessionUseCase.js'
 import { GetOrganizationSupportAccessUseCase } from '../application/support/useCases/GetOrganizationSupportAccessUseCase.js'
 import { UpdateOrganizationSupportAccessUseCase } from '../application/support/useCases/UpdateOrganizationSupportAccessUseCase.js'
@@ -335,11 +336,12 @@ export async function buildApp(): Promise<{ app: FastifyInstance; worker: IWorke
   const searchCustomers = new SearchCustomersUseCase(supportRepo)
   const startSupportSession = new StartSupportSessionUseCase(supportRepo, orgRepo)
   const endSupportSession = new EndSupportSessionUseCase(supportRepo)
+  const switchSupportOrganization = new SwitchSupportOrganizationUseCase(supportRepo, orgRepo)
   const getOrganizationSupportAccess = new GetOrganizationSupportAccessUseCase(supportRepo, orgRepo)
   const updateOrganizationSupportAccess = new UpdateOrganizationSupportAccessUseCase(supportRepo, orgRepo)
 
   // Routes
-  app.register(supportRoutes(getSupportContext, searchCustomers, startSupportSession, endSupportSession, getOrganizationSupportAccess, updateOrganizationSupportAccess))
+  app.register(supportRoutes(getSupportContext, searchCustomers, startSupportSession, endSupportSession, getOrganizationSupportAccess, updateOrganizationSupportAccess, switchSupportOrganization))
   app.register(authRoutes(loginUseCase, registerUseCase, googleAuthUseCase, onboardingUseCase, orgRepo, sendVerificationEmail, verifyEmail, requestEmailChange, confirmEmailChange, changePassword, requestPasswordReset, resetPassword, authRepo, createSessionCode, exchangeSessionCode))
   const getOnboardingProgress = new GetOnboardingProgressUseCase(new OnboardingPrismaRepository(prisma), orgRepo)
   app.register(onboardingRoutes(getOnboardingProgress))

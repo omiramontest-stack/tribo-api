@@ -15,8 +15,16 @@ export interface SupportRequest {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
-/** Siempre permitidas: mantener viva la sesión del empleado y salir del modo soporte. */
-const ALWAYS_ALLOWED = new Set(['POST /auth/refresh', 'DELETE /support/sessions/current'])
+/**
+ * Siempre permitidas: mantener viva la sesión del empleado, salir del modo soporte y
+ * pasar a otro negocio del mismo cliente (el caso de uso valida el alcance).
+ */
+export const SWITCH_SUPPORT_ORGANIZATION_ROUTE = '/support/sessions/current/organization'
+const ALWAYS_ALLOWED = new Set([
+  'POST /auth/refresh',
+  'DELETE /support/sessions/current',
+  `POST ${SWITCH_SUPPORT_ORGANIZATION_ROUTE}`,
+])
 
 /** Lecturas permitidas dentro de prefijos que de otro modo están bloqueados. */
 const ALLOWED_READS = new Set(['GET /auth/me', 'GET /support/context'])

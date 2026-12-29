@@ -19,6 +19,7 @@ import type { OrganizationRepository } from '../domain/organization/repository/O
 import { StartSupportSessionUseCase } from '../application/support/useCases/StartSupportSessionUseCase.js'
 import { ResolveSupportSessionUseCase } from '../application/support/useCases/ResolveSupportSessionUseCase.js'
 import { EndSupportSessionUseCase } from '../application/support/useCases/EndSupportSessionUseCase.js'
+import { SwitchSupportOrganizationUseCase } from '../application/support/useCases/SwitchSupportOrganizationUseCase.js'
 import { GetSupportContextUseCase } from '../application/support/useCases/GetSupportContextUseCase.js'
 import { GetOrganizationSupportAccessUseCase } from '../application/support/useCases/GetOrganizationSupportAccessUseCase.js'
 import { UpdateOrganizationSupportAccessUseCase } from '../application/support/useCases/UpdateOrganizationSupportAccessUseCase.js'
@@ -132,6 +133,12 @@ describe('evaluateSupportAccess', () => {
     expect(evaluateSupportAccess(ro, { method: 'DELETE', route: '/support/sessions/current', params: {} }).allowed).toBe(true)
   })
 
+  it('lets read-only sessions switch to another business of the customer (validated by the use case)', () => {
+    expect(evaluateSupportAccess(ro, { method: 'POST', route: '/support/sessions/current/organization', params: {} }).allowed).toBe(true)
+    // Iniciar otra sesión anidada sigue bloqueado.
+    expect(evaluateSupportAccess(ro, { method: 'POST', route: '/support/sessions', params: {} }).allowed).toBe(false)
+  })
+
   it('blocks access to other organizations of the customer', () => {
     expect(evaluateSupportAccess(ro, { method: 'GET', route: '/organizations/:orgId/analytics', params: { orgId: 'org-2' } }))
       .toMatchObject({ allowed: false, code: 'SUPPORT_ORG_SCOPE' })
@@ -191,6 +198,65 @@ describe('StartSupportSessionUseCase', () => {
     const useCase = new StartSupportSessionUseCase(repo, makeOrgRepo(), () => NOW)
     await expectAppError(useCase.run(validDto), 'SUPPORT_ACCESS_DISABLED')
     expect(repo.createSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('SwitchSupportOrganizationUseCase', () => {
+  const TOKEN = 'current-token'
+  const active = makeSession()
+  const repoWith = (session: SupportSession | null, override: Partial<SupportRepository> = {}) =>
+    makeSupportRepo({
+      findSessionByTokenHash: mock(async (hash: string) => (hash === hashSupportToken(TOKEN) ? session : null)),
+      createSession: mock(async (data) => makeSession({
+        id: 'sess-2', organizationId: data.organizationId, mode: data.mode, reason: data.reason, expiresAt: data.expiresAt.toISOString(),
+      })),
+      ...override,
+    })
+
+  it('moves to the other business in a new session with the same staff, customer, mode, reason and expiry', async () => {
+    const repo = repoWith(active)
+    const { session, token } = await new SwitchSupportOrganizationUseCase(repo, makeOrgRepo(), () => NOW)
+      .run({ token: TOKEN, organizationId: 'org-2' })
+
+    expect(session.organizationId).toBe('org-2')
+    expect(token).not.toBe(TOKEN)
+    const created = (repo.createSession as ReturnType<typeof mock>).mock.calls[0][0]
+    expect(created).toMatchObject({
+      staffAdminId: active.staffAdminId,
+      targetAdminId: active.targetAdminId,
+      mode: active.mode,
+      reason: active.reason,
+      tokenHash: hashSupportToken(token),
+    })
+    expect(created.expiresAt.toISOString()).toBe(active.expiresAt)
+    expect(repo.endSession).toHaveBeenCalledWith(active.id, NOW)
+  })
+
+  it('is a no-op for the current business', async () => {
+    const repo = repoWith(active)
+    const result = await new SwitchSupportOrganizationUseCase(repo, makeOrgRepo(), () => NOW)
+      .run({ token: TOKEN, organizationId: active.organizationId })
+    expect(result).toEqual({ session: active, token: TOKEN })
+    expect(repo.createSession).not.toHaveBeenCalled()
+    expect(repo.endSession).not.toHaveBeenCalled()
+  })
+
+  it('rejects expired or ended sessions', async () => {
+    const ended = repoWith(makeSession({ endedAt: NOW.toISOString() }))
+    await expectAppError(new SwitchSupportOrganizationUseCase(ended, makeOrgRepo(), () => NOW).run({ token: TOKEN, organizationId: 'org-2' }), 'SUPPORT_SESSION_EXPIRED')
+    await expectAppError(new SwitchSupportOrganizationUseCase(repoWith(null), makeOrgRepo(), () => NOW).run({ token: TOKEN, organizationId: 'org-2' }), 'SUPPORT_SESSION_EXPIRED')
+  })
+
+  it('only switches to businesses of the same customer that allow support', async () => {
+    await expectAppError(new SwitchSupportOrganizationUseCase(repoWith(active), makeOrgRepo(false), () => NOW).run({ token: TOKEN, organizationId: 'org-2' }), 'NOT_FOUND')
+    const disabled = repoWith(active, { isSupportAccessAllowed: mock(async () => false) })
+    await expectAppError(new SwitchSupportOrganizationUseCase(disabled, makeOrgRepo(), () => NOW).run({ token: TOKEN, organizationId: 'org-2' }), 'SUPPORT_ACCESS_DISABLED')
+    expect(disabled.endSession).not.toHaveBeenCalled()
+  })
+
+  it('stops staff whose access was revoked mid-session', async () => {
+    const revoked = repoWith(active, { findActiveStaff: mock(async () => null) })
+    await expectAppError(new SwitchSupportOrganizationUseCase(revoked, makeOrgRepo(), () => NOW).run({ token: TOKEN, organizationId: 'org-2' }), 'NOT_PLATFORM_STAFF')
   })
 })
 
