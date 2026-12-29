@@ -6,12 +6,18 @@ import { SUPPORT_COOKIE, clearSupportCookie } from '../plugins/supportSession.js
 import type { SearchCustomersUseCase } from '../../application/support/useCases/SearchCustomersUseCase.js'
 import type { StartSupportSessionUseCase } from '../../application/support/useCases/StartSupportSessionUseCase.js'
 import type { EndSupportSessionUseCase } from '../../application/support/useCases/EndSupportSessionUseCase.js'
+import type { SwitchSupportOrganizationUseCase } from '../../application/support/useCases/SwitchSupportOrganizationUseCase.js'
+import { SWITCH_SUPPORT_ORGANIZATION_ROUTE } from '../../domain/support/SupportAccessPolicy.js'
 import type { GetSupportContextUseCase } from '../../application/support/useCases/GetSupportContextUseCase.js'
 import type { GetOrganizationSupportAccessUseCase } from '../../application/support/useCases/GetOrganizationSupportAccessUseCase.js'
 import type { UpdateOrganizationSupportAccessUseCase } from '../../application/support/useCases/UpdateOrganizationSupportAccessUseCase.js'
 
 const updateAccessSchema = z.object({
   allowed: z.boolean(),
+})
+
+const switchOrganizationSchema = z.object({
+  organizationId: z.string().min(1),
 })
 
 const searchSchema = z.object({
@@ -32,6 +38,7 @@ export function supportRoutes(
   endSupportSession: EndSupportSessionUseCase,
   getOrganizationSupportAccess: GetOrganizationSupportAccessUseCase,
   updateOrganizationSupportAccess: UpdateOrganizationSupportAccessUseCase,
+  switchSupportOrganization: SwitchSupportOrganizationUseCase,
 ) {
   return async (app: FastifyInstance) => {
     /** ¿Es empleado de Tribo? ¿Hay una sesión de soporte activa? */
@@ -65,6 +72,26 @@ export function supportRoutes(
         .setCookie(SUPPORT_COOKIE, token, { ...COOKIE_OPTS, maxAge })
         .code(201)
         .send({ session })
+    })
+
+    /** En modo soporte: pasar a otro negocio del mismo cliente (nueva sesión, misma vigencia). */
+    app.post(SWITCH_SUPPORT_ORGANIZATION_ROUTE, async (request, reply) => {
+      const token = request.cookies?.[SUPPORT_COOKIE]
+      if (!token || !request.support) {
+        return reply.code(401).send({ error: 'SUPPORT_SESSION_EXPIRED', message: 'Support session expired or ended' })
+      }
+      const body = switchOrganizationSchema.safeParse(request.body)
+      if (!body.success) return reply.code(400).send({ error: 'Invalid input', details: body.error.flatten() })
+
+      const { session, token: newToken } = await switchSupportOrganization.run({
+        token,
+        organizationId: body.data.organizationId,
+        ip: request.ip,
+        userAgent: request.headers['user-agent'] ?? null,
+      })
+
+      const maxAge = Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)
+      reply.setCookie(SUPPORT_COOKIE, newToken, { ...COOKIE_OPTS, maxAge }).send({ session })
     })
 
     // ── Lado del cliente: permiso e historial de accesos del equipo de Tribo ──
